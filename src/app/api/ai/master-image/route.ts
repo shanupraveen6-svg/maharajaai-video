@@ -74,6 +74,9 @@ function formatGeminiImageError(error: any) {
  * A store garment's photo path, taken from the store's own catalogue record by its SKU (never from the link a
  * screen sends). '' for a customer's own outfit (OWN-…) or an unknown SKU.
  */
+/** The GenLook id fast path (saved person and garment ids instead of photos). Off: see where it is used. */
+const GENLOOK_FAST_ID_PATH = false;
+
 async function catalogueGarmentPath(sku: unknown): Promise<string> {
   if (typeof sku !== 'string' || !sku.trim() || sku.startsWith('OWN-')) return '';
   const product = await getCatalogueProduct(sku).catch(() => null);
@@ -352,7 +355,10 @@ export async function POST(req: NextRequest) {
         // Instant ID fast path: if this store garment is already registered at GenLook (from pre-warm) and
         // the customer photo was already uploaded (e.g. via /api/ai/person-prepare), skip downloading the
         // garment and skip all Sharp resizing, sending only the two IDs straight to GenLook.
-        const fastGenlookKey = AI_CONFIG.GENLOOK_API_KEY?.trim();
+        // Off (6 Dec 2026): a man who picked a shirt got a saree look, and this path is the only one that sends
+        // saved ids instead of the photos picked. Every look now sends the actual garment and customer photos, so
+        // GenLook always sees exactly what was chosen; a few seconds slower. Switch back on only after it is proven.
+        const fastGenlookKey = GENLOOK_FAST_ID_PATH ? AI_CONFIG.GENLOOK_API_KEY?.trim() : '';
         if (service === 'try-on' && !ownOutfitTryOn && engines[0] === 'genlook' && fastGenlookKey && cataloguePath && (clientPersonImageId || rawPersonBase64)) {
           const [fastPersonId, fastProductId] = await Promise.all([
             resolveCachedPersonImageId(rawPersonBase64 || undefined, clientPersonImageId),
@@ -771,7 +777,16 @@ export async function POST(req: NextRequest) {
       })());
     }
     const activityType: 'try-on' | 'video-master' = service === 'try-on' ? 'try-on' : 'video-master';
-    persistenceTasks.push(logMaharajaActivity(activityType, `${service === 'try-on' ? 'AI Try-On' : 'AI Video master image'} generated`, { sessionId, eventId, service, provider: imageProvider }));
+    persistenceTasks.push(logMaharajaActivity(activityType, `${service === 'try-on' ? 'AI Try-On' : 'AI Video master image'} generated`, {
+      sessionId, eventId, service, provider: imageProvider,
+      // Which garment was asked for and which photo the engine used, so a wrong look can be traced later.
+      garmentSku: typeof body.catalogueProductId === 'string' ? body.catalogueProductId : null,
+      garmentTitle: typeof body.catalogueProductTitle === 'string' ? body.catalogueProductTitle.slice(0, 120) : null,
+      garmentPhoto: cataloguePath || null,
+      garmentType,
+      surface,
+      engine: engineNotes.join(' · ').slice(0, 500),
+    }));
     if (reservedDeviceId) persistenceTasks.push(finishTryOnGrant(reservedDeviceId, reservedSessionId, true));
     await Promise.all(persistenceTasks);
 
