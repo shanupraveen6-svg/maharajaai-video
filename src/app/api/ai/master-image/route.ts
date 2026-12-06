@@ -16,8 +16,8 @@ import { tryOnEngineOrder } from '@/lib/maharaja/try-on-provider';
 import { getCatalogueProduct } from '@/lib/maharaja/catalogue';
 import { storagePathFromSignedUrl } from '@/lib/maharaja/photo-source';
 import { describeGarmentForGenlook, genlookSourceFrom, prepareGenlookPieces, type GenlookPiece } from '@/lib/maharaja/garment-prep';
-import { canFallbackFromGenlook, canRetryGenlook, generateGenlookTryOn, generateGenlookTryOnById, genlookCreditsPerLook, genlookProductId, genlookResolution, isGenlookCacheMiss } from '@/lib/maharaja/genlook-provider';
-import { clearCachedPersonImageId, clearWarmGenlookProductId, genlookPersonImageId, getWarmGenlookProductId, isGenlookProductKnown, markGenlookProductsKnown, resolveCachedPersonImageId } from '@/lib/maharaja/genlook-cache';
+import { canFallbackFromGenlook, canRetryGenlook, generateGenlookTryOn, generateGenlookTryOnById, genlookCreditsPerLook, genlookResolution, isGenlookCacheMiss } from '@/lib/maharaja/genlook-provider';
+import { clearCachedPersonImageId, clearWarmGenlookProductId, getWarmGenlookProductId, resolveCachedPersonImageId } from '@/lib/maharaja/genlook-cache';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { verifyOperatorRequest } from '@/lib/auth/operator';
 import { activeClientId, bindClient } from '@/lib/maharaja/client-context';
@@ -517,21 +517,12 @@ export async function POST(req: NextRequest) {
               if (budgetMs < 20_000) break;
               const genlookStartedAt = Date.now();
               try {
-                // The fast path: the customer photo uploaded once this session, and a garment GenLook
-                // already holds sent by its id. Either one missing only means it is sent now.
+                // The rule: the photo just taken and the garment photo picked go to GenLook, every look. No saved
+                // person id and no garment sent by an earlier id, so GenLook always sees exactly what was chosen.
                 const genlookPerson = genlookSources[0] || personBase64;
-                const productId = genlookProductId(piece.product.externalId, piece.image);
-                const [personImageId, productKnown] = await Promise.all([
-                  genlookPersonImageId(genlookPerson, key, rawPersonBase64 || undefined).catch(() => undefined),
-                  isGenlookProductKnown(productId),
-                ]);
-                rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, budgetMs, {
-                  personImageId,
-                  knownProductIds: productKnown ? [productId] : [],
-                  onProductsKnown: (ids) => { if (!productKnown) void markGenlookProductsKnown(ids); },
-                });
+                rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, budgetMs);
                 imageProvider = 'genlook-try-on';
-                engineNotes.push(`GenLook ${genlookResolution()} ${Date.now() - genlookStartedAt} ms${productKnown ? ' (garment by id)' : ''}`);
+                engineNotes.push(`GenLook ${genlookResolution()} ${Date.now() - genlookStartedAt} ms (photos sent)`);
               } catch (error) {
                 lastEngineError = error;
                 engineNotes.push(`GenLook${attempt ? ' (again)' : ''}: ${error instanceof Error ? error.message : 'failed'}`);
