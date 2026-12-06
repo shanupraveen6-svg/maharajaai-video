@@ -13,7 +13,11 @@ type Clip = { videoUrl: string };
  */
 export default function TvPromoPlayer({ clientName }: { clientName: string }) {
   const [clips, setClips] = useState<string[]>([]);
+  // Every clip failed to load (offline, or links expired): the posters show until the next refresh.
+  const [allFailed, setAllFailed] = useState(false);
   const indexRef = useRef(0);
+  const clipsRef = useRef<string[]>([]);
+  const failuresRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -34,41 +38,63 @@ export default function TvPromoPlayer({ clientName }: { clientName: string }) {
         playlist.push(url);
         if (promos.length && (index + 1) % every === 0) playlist.push(promos[promoIndex++ % promos.length]);
       });
-      if (!customers.length) playlist.push(...promos);
-      setClips(playlist);
+      // Fewer customer videos than the interval (or none): every promotion still plays once per round.
+      if (promos.length && promoIndex === 0) playlist.push(...promos);
+      setClips((current) => (current.length === playlist.length && current.every((url, index) => url === playlist[index]) ? current : playlist));
+      // Each refresh tries the videos again after a round where none would load.
+      failuresRef.current = 0;
+      setAllFailed(false);
     };
     void load();
     const timer = window.setInterval(load, 10 * 60 * 1000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
 
+  // A new playlist (the 10-minute refresh) is used from the next clip on: the one playing is never cut off.
+  useEffect(() => {
+    clipsRef.current = clips;
+  }, [clips]);
+
+  const hasClips = clips.length > 0;
   useEffect(() => {
     const el = videoRef.current;
-    if (!el || !clips.length) return;
+    if (!el || !hasClips) return;
+    let retryTimer: number | undefined;
     const playCurrent = () => {
-      el.src = clips[indexRef.current % clips.length];
+      const list = clipsRef.current;
+      if (!list.length) return;
+      el.src = list[indexRef.current % list.length];
       el.play().catch(() => undefined);
     };
     const next = () => { indexRef.current += 1; playCurrent(); };
-    el.addEventListener('ended', next);
-    el.addEventListener('error', next);
-    playCurrent();
-    return () => {
-      el.removeEventListener('ended', next);
-      el.removeEventListener('error', next);
+    const onEnded = () => { failuresRef.current = 0; next(); };
+    // A clip that fails moves on after 2 seconds; when a whole round fails, the posters show instead.
+    const onError = () => {
+      failuresRef.current += 1;
+      if (failuresRef.current >= clipsRef.current.length) { setAllFailed(true); return; }
+      retryTimer = window.setTimeout(next, 2000);
     };
-  }, [clips]);
+    el.addEventListener('ended', onEnded);
+    el.addEventListener('error', onError);
+    if (!el.src) playCurrent();
+    return () => {
+      window.clearTimeout(retryTimer);
+      el.removeEventListener('ended', onEnded);
+      el.removeEventListener('error', onError);
+    };
+  // Restarts when videos first arrive, or come back after a round where none would load.
+  }, [hasClips, allFailed]);
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-ink" aria-label={`${clientName} promotion`}>
-      {clips.length ? (
+      {clips.length && !allFailed ? (
         <video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover" />
       ) : (
         <div className="flex h-full flex-col bg-[#F4F5F2] p-8">
           <PosterFill clientName={clientName} />
         </div>
       )}
-      {clips.length > 0 && clientName && (
+      {clips.length > 0 && !allFailed && clientName && (
         <span className="absolute left-6 top-6 inline-flex max-w-[70%] items-center truncate rounded-full bg-black/55 px-5 py-2.5 text-xl font-semibold text-white backdrop-blur-md sm:left-10 sm:top-10">
           {clientName}
         </span>

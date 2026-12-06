@@ -5,7 +5,7 @@ const MAX_RESULT_BYTES = 16 * 1024 * 1024;
 
 type ProductDetails = { externalId: string; title: string; description: string };
 
-class GenlookProviderError extends Error {
+export class GenlookProviderError extends Error {
   /** Nothing was made or charged (GenLook refunds failed looks), so the next engine can run without a double charge. */
   readonly safeToFallback: boolean;
   /** A passing problem (busy, server error, network): the same request may work a moment later. */

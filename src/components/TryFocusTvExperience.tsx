@@ -208,7 +208,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
 
   // Customer screens turned off: whoever was mid-way is cleared (camera off, photo gone) as the promo player takes over.
   useEffect(() => {
-    if (!customersOn && !isTablet) resetAllSession();
+    if (!customersOn) resetAllSession();
   // resetAllSession only touches state setters; it runs once per switch-off.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customersOn, isTablet]);
@@ -257,7 +257,8 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
       .catch(() => { if (active) window.setTimeout(() => { if (active) void loadCatalogue(); }, 20_000); });
     const loadSettings = () => fetchCatalogueSettings()
       .then((settings) => {
-        if (!active) return;
+        // A failed read (Wi-Fi dropping for a moment) changes nothing: the TV keeps the store's last settings.
+        if (!active || !settings.ok) return;
         setTvBillSuffixRequired(settings.tvBillSuffixRequired);
         setSelectedEventId(settings.festival);
         setCustomersOn(settings.customersOn);
@@ -352,6 +353,8 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
   // AI Catalogue Video state
   // The store's festival (Settings → Festival theme): the portrait, the QR pass and the video all follow it.
   const [selectedEventId, setSelectedEventId] = useState<StoreFestival>('diwali');
+  // The festival this customer's portrait was made in; the video pass uses the same one.
+  const videoEventRef = useRef<StoreFestival>('diwali');
   const [videoPersonPhoto, setVideoPersonPhoto] = useState<string>('');
   const [videoMasterUrl, setVideoMasterUrl] = useState<string>('');
   const [videoMasterSessionId, setVideoMasterSessionId] = useState('');
@@ -1171,6 +1174,9 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
     // The customer picked one of the 3 locations on the previous screen; fall back to the first only if
     // this portrait is somehow requested without that (a retry reuses the same one already set).
     const conceptId = videoConceptId || videoLooks[0]?.id;
+    // This customer's festival is fixed now: the portrait and its video pass use the same one, even if the store
+    // switches festival during the session.
+    videoEventRef.current = selectedEventId;
     if (!conceptId) {
       setVideoStatusNote('Pick a location first.');
       setVideoStage('look');
@@ -1194,7 +1200,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
           sessionId,
           service: 'ai-video',
           surface: device,
-          eventId: selectedEventId,
+          eventId: videoEventRef.current,
           templateId: selectedProduct.gender === 'boys' ? 'boy' : selectedProduct.gender === 'girls' ? 'girl' : selectedProduct.gender,
           guardianProcessingConsent: selectedProduct.gender === 'boys' || selectedProduct.gender === 'girls' ? videoGuardianConsent : undefined,
           conceptId,
@@ -1217,7 +1223,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
       setVideoMasterSessionId(data.sessionId);
       setVideoStatusNote('Like it? Tap Generate video.');
       // The QR appears with the portrait; the video itself is made on the customer's phone.
-      void createCatalogueVideoPass(selectedProduct, selectedEventId, generatedUrl, data.sessionId);
+      void createCatalogueVideoPass(selectedProduct, videoEventRef.current, generatedUrl, data.sessionId);
     } catch (error) {
       if (runId !== batchRunRef.current) return;
       setVideoStatusNote(error instanceof Error ? error.message : 'Your portrait could not be created. Please try again.');
@@ -1436,6 +1442,14 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
     // No long-press menu on the shared screen ("Open image in new tab" would leave the kiosk).
     <main className="tv-kiosk min-h-screen bg-[#F4F5F2] text-ink" onContextMenu={(event) => event.preventDefault()}>
       {!customersOn && !isTablet && <TvPromoPlayer clientName={clientName} />}
+      {/* Tablet with customer screens off: a plain notice, so staff never start a photo the server would refuse. */}
+      {!customersOn && isTablet && (
+        <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-4 bg-[#F4F5F2] p-8 text-center">
+          <p className="text-3xl font-bold text-ink">Customer screens are off</p>
+          <p className="max-w-md text-lg text-muted">Turn them on from the workspace (the switch beside the store name) to use Try-On again.</p>
+          <Link href="/maharaja/workspace" className="tf-btn tf-btn-secondary !min-h-14 px-6 text-lg">Open the workspace</Link>
+        </div>
+      )}
       {customersOn && idleLoop && goLiveOn && !isTablet && <TvIdleLoop clientName={clientName} onWake={() => setIdleLoop(false)} />}
       <TvOfflineNotice />
       <header ref={headerRef} className={`tv-main-header sticky top-0 z-30 border-b-2 border-line bg-white shadow-sm ${compactHeader ? 'is-compact' : ''}`}>
@@ -2284,7 +2298,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                       !videoPassQr && !videoPassCreating ? (
                         <div className="tf-card shrink-0 space-y-3 p-6 text-center">
                           <p className="text-lg text-danger">{videoStatusNote || 'Could not prepare the video pass.'}</p>
-                          <button type="button" onClick={() => void createCatalogueVideoPass(selectedProduct, selectedEventId, videoMasterUrl, videoMasterSessionId)} className="tf-btn tf-btn-primary !min-h-16 w-full text-lg">
+                          <button type="button" onClick={() => void createCatalogueVideoPass(selectedProduct, videoEventRef.current, videoMasterUrl, videoMasterSessionId)} className="tf-btn tf-btn-primary !min-h-16 w-full text-lg">
                             <RefreshCw className="h-5 w-5" /> Try again
                           </button>
                         </div>

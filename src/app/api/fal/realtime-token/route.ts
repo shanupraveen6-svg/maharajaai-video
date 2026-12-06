@@ -37,7 +37,8 @@ export async function POST(req: NextRequest) {
   const allowedApp = typeof body?.app === 'string' ? LUCY_APPS[body.app] : undefined;
   if (!allowedApp) return new NextResponse('Unsupported realtime app.', { status: 400 });
   const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  const rate = await enforceRateLimit(req, 'fal-lucy-realtime-token', customerRateLimit(8), 10 * 60 * 1000, forwarded);
+  // A paired TV only: room for a queue of customers plus the busy-wait retries (one start can use up to 4).
+  const rate = await enforceRateLimit(req, 'fal-lucy-realtime-token', customerRateLimit(40), 10 * 60 * 1000, forwarded);
   if (!rate.allowed) {
     return new NextResponse('Too many Live AI Mirror sessions. Please wait.', {
       status: 429,

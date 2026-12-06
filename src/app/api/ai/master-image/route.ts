@@ -16,7 +16,7 @@ import { tryOnEngineOrder } from '@/lib/maharaja/try-on-provider';
 import { getCatalogueProduct } from '@/lib/maharaja/catalogue';
 import { storagePathFromSignedUrl } from '@/lib/maharaja/photo-source';
 import { describeGarmentForGenlook, genlookSourceFrom, prepareGenlookPieces, type GenlookPiece } from '@/lib/maharaja/garment-prep';
-import { canFallbackFromGenlook, canRetryGenlook, generateGenlookTryOn, generateGenlookTryOnById, genlookCreditsPerLook, genlookProductId, genlookResolution, isGenlookCacheMiss } from '@/lib/maharaja/genlook-provider';
+import { GenlookProviderError, canFallbackFromGenlook, canRetryGenlook, generateGenlookTryOn, generateGenlookTryOnById, genlookCreditsPerLook, genlookProductId, genlookResolution, isGenlookCacheMiss } from '@/lib/maharaja/genlook-provider';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { verifyOperatorRequest } from '@/lib/auth/operator';
 import { activeClientId, bindClient } from '@/lib/maharaja/client-context';
@@ -417,9 +417,9 @@ export async function POST(req: NextRequest) {
         const genlookGarment = genlookSources[1] || garmentBase64s[0];
         const baseProduct = {
           // Prefixed with the store, so GenLook keeps every store's products apart.
-          // v2: registered with the garment's real name and category (GenLook reads the photo, title and
+          // v3: registered with the garment's real name and category (GenLook reads the photo, title and
           // description; it has no category field). The photo's fingerprint is added to this in genlookProductId.
-          externalId: `${activeClientId()}-${!ownOutfitTryOn && typeof body.catalogueProductId === 'string' ? `${body.catalogueProductId}-v2` : `customer-${garmentType}`}`,
+          externalId: `${activeClientId()}-${!ownOutfitTryOn && typeof body.catalogueProductId === 'string' ? `${body.catalogueProductId}-v3` : `customer-${garmentType}`}`,
           // A store piece keeps its own name; a customer's own outfit is named by its type.
           title: (!ownOutfitTryOn && typeof body.catalogueProductId === 'string' && typeof body.catalogueProductTitle === 'string'
             ? body.catalogueProductTitle
@@ -460,14 +460,18 @@ export async function POST(req: NextRequest) {
             // GenLook has no category field: it reads the photo, the title and the description. So a store garment
             // always carries its own name, and the description starts with who it is for and its category.
             const audienceWord = { women: "Women's", men: "Men's", girl: "Girls'", boy: "Boys'" }[customerCategory] || '';
-            const categoryLabel = typeof body.catalogueProductCategory === 'string'
-              ? body.catalogueProductCategory.replace(/^custom-/, '').replace(/-[a-z0-9]{6,}$/, '').replace(/-/g, ' ')
-              : '';
+            // The category id in words: 'formal-shirts' → 'formal shirts'; a store's own 'custom-bridal-sets-lx3k9a'
+            // loses only its 'custom-' prefix and random suffix.
+            const rawCategory = typeof body.catalogueProductCategory === 'string' ? body.catalogueProductCategory : '';
+            const categoryLabel = (rawCategory.startsWith('custom-') ? rawCategory.replace(/^custom-/, '').replace(/-[a-z0-9]{6,}$/, '') : rawCategory).replace(/-/g, ' ').trim();
+            // A piece cut out of a set photo keeps its type name ("Shirt"), so a set title like "Green Shirt and
+            // Veshti" never makes GenLook dress both; a whole-photo garment keeps the store's own name.
+            const cutOut = found.image !== genlookGarment;
             const piece: GenlookPiece = ownOutfitTryOn ? found : {
               image: found.image,
               product: {
                 ...found.product,
-                title: baseProduct.title,
+                title: cutOut ? found.product.title : baseProduct.title,
                 description: `${audienceWord} ${categoryLabel || GENLOOK_GARMENT_DESCRIPTIONS[garmentType].title.toLowerCase()}: ${found.product.description}`.trim().slice(0, 500),
               },
             };
@@ -496,7 +500,10 @@ export async function POST(req: NextRequest) {
                 }
                 // The photos themselves, with the customer photo still by its id when the TV has one (GenLook uploads
                 // it again only if that id has expired).
-                if (!rawBuffer) rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, Math.max(20_000, startedAt + 150_000 - Date.now()), { personImageId: clientPersonImageId });
+                // Within GenLook's 150 s share of the request, so the backup engine always keeps its time.
+                const photosBudgetMs = startedAt + 150_000 - Date.now();
+                if (!rawBuffer && photosBudgetMs >= 20_000) rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, photosBudgetMs, { personImageId: clientPersonImageId });
+                if (!rawBuffer) throw new GenlookProviderError('GenLook ran out of time for this look.', true, false);
                 imageProvider = 'genlook-try-on';
                 engineNotes.push(`GenLook ${genlookResolution()} ${Date.now() - genlookStartedAt} ms (${how}) · ${productCode}`);
               } catch (error) {

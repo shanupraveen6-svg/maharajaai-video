@@ -4,6 +4,8 @@ import type { PublicCatalogueProduct } from './catalogue-types';
 import { isStoreFestival, type StoreFestival } from './config';
 
 export type CatalogueSettings = {
+  /** False when the store's settings could not be read: the values are placeholders and must not be applied. */
+  ok: boolean;
   tvBillSuffixRequired: boolean;
   clientName: string;
   access: WorkspaceAccess | null;
@@ -44,7 +46,9 @@ export async function fetchCatalogueSettings(accessCode = ''): Promise<Catalogue
     const access = accessCode ? `&access=${encodeURIComponent(accessCode)}` : '';
     const res = await fetch(`/api/maharaja/catalogue?offset=0&limit=1${access}`, { cache: 'no-store' });
     const data = await res.json();
+    if (!res.ok || data?.success !== true) throw new Error('settings unavailable');
     return {
+      ok: true,
       tvBillSuffixRequired: data?.tvBillSuffixRequired !== false,
       clientName: typeof data?.clientName === 'string' ? data.clientName : '',
       access: data?.access && typeof data.access === 'object' ? data.access as WorkspaceAccess : null,
@@ -57,6 +61,6 @@ export async function fetchCatalogueSettings(accessCode = ''): Promise<Catalogue
       customersOn: data?.customersOn !== false,
     };
   } catch {
-    return { tvBillSuffixRequired: true, clientName: '', access: null, categoryLists: {}, customCategories: [], videoCategoryLists: {}, westernOverrides: {}, instagramUrl: '', festival: 'diwali', customersOn: true };
+    return { ok: false, tvBillSuffixRequired: true, clientName: '', access: null, categoryLists: {}, customCategories: [], videoCategoryLists: {}, westernOverrides: {}, instagramUrl: '', festival: 'diwali', customersOn: true };
   }
 }

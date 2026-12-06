@@ -340,7 +340,8 @@ export default function LucyLiveMirror({
         if (stopped) return;
         stopped = true;
         closeRealtimeConnections();
-        const busy = /concurrent|session limit|limit reached|busy/i.test(message);
+        // Busy: Decart's live-session limit, or our own token allowance ("Too many … sessions"). Both mean wait.
+        const busy = /concurrent|session limit|limit reached|busy|too many/i.test(message);
         // Every failed start is recorded in the store's activity (no credit), so the reason can be traced.
         void fetch('/api/fal/realtime-session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ failed: message, app, attempt: busyTriesRef.current + 1 }) }).catch(() => undefined);
         // "Concurrent session limit reached" is an account-wide limit: the last session is still closing on
