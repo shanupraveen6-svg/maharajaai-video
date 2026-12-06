@@ -326,7 +326,7 @@ async function buildHydratedWorkspacePayload(targetWorkspace?: MaharajaWorkspace
     whatsappEnabled: workspace.whatsappConnected === true && whatsappStatus.configured,
     showcaseSamples,
     recentPasses: recentPasses.map(publicPass),
-    activity: allActivity.slice(0, 30),
+    activity: allActivity.slice(0, 60),
     goLiveAudit: resolvedGoLiveAudit,
     integrations: { whatsapp: whatsappStatus },
     analytics: {

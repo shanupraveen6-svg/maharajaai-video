@@ -494,7 +494,9 @@ export async function POST(req: NextRequest) {
                     if (!isGenlookCacheMiss(byIdError)) throw byIdError;
                   }
                 }
-                if (!rawBuffer) rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, Math.max(20_000, startedAt + 150_000 - Date.now()));
+                // The photos themselves, with the customer photo still by its id when the TV has one (GenLook uploads
+                // it again only if that id has expired).
+                if (!rawBuffer) rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, Math.max(20_000, startedAt + 150_000 - Date.now()), { personImageId: clientPersonImageId });
                 imageProvider = 'genlook-try-on';
                 engineNotes.push(`GenLook ${genlookResolution()} ${Date.now() - genlookStartedAt} ms (${how}) · ${productCode}`);
               } catch (error) {

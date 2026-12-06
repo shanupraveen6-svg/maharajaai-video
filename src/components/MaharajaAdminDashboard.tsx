@@ -28,6 +28,7 @@ import { allCategoriesFor, categoriesFor, AUDIENCES, type CustomCategory, type S
 import CatalogueTable, { type CatalogueTableRow } from '@/components/CatalogueTable';
 import { NavTabs, Segmented, StatusPill, Switch } from '@/components/ui';
 import CustomerLeads from '@/components/CustomerLeads';
+import RecentActivity, { type ActivityRecord } from '@/components/RecentActivity';
 import { downloadBrandedQr as downloadBrandedQrPoster } from '@/lib/maharaja/branded-qr';
 import { STORE_FESTIVALS, getEventOption, type EventId, type StoreFestival } from '@/lib/maharaja/config';
 import {
@@ -36,6 +37,8 @@ import {
 } from '@/lib/tryfocus/catalogue-data';
 
 type WorkspaceData = {
+  /** The store's latest activity records (newest first). */
+  activity?: ActivityRecord[];
   clientId: string;
   clientName: string;
   branch?: string;
@@ -814,6 +817,7 @@ export default function MaharajaAdminDashboard({
         )}
 
         {section === 'plan' && adminTab}
+        {section === 'plan' && adminTab && <RecentActivity items={Array.isArray(workspace.activity) ? workspace.activity : []} />}
 
         {section === 'catalogue' && (
           <div className="space-y-5">
