@@ -792,7 +792,8 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
       setTryOnError('A parent or guardian must approve the child’s photo first.');
       return;
     }
-    const looks = (selectedLooks.length ? selectedLooks : [selectedProduct])
+    // Only the garments the customer picked from the live catalogue; never a default or demo piece.
+    const looks = selectedLooks
       .filter((look) => catalogueItems.some((item) => item.sku === look.sku));
     if (!looks.length) {
       setTryOnError('Choose a garment from this store’s catalogue.');
@@ -1764,7 +1765,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                 title={imageSource !== 'own-garment' && selectedLooks.length > 1 ? `Creating your ${selectedLooks.length} looks` : 'Creating your look'}
                 items={imageSource === 'own-garment'
                   ? [{ key: 'own', image: ownGarmentPhoto, title: OWN_GARMENT_TYPES[genderFilter].find((type) => type.id === ownGarmentType)?.label || 'Your outfit' }]
-                  : (selectedLooks.length ? selectedLooks : [selectedProduct]).map((look) => ({
+                  : selectedLooks.map((look) => ({
                       key: look.sku,
                       image: look.thumbnailUrl || look.imageUrl,
                       title: look.title,

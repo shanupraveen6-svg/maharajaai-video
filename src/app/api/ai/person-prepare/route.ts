@@ -4,7 +4,7 @@ import { verifyMaharajaAccess } from '@/lib/maharaja/server';
 import { bindClient } from '@/lib/maharaja/client-context';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { genlookSourceFrom } from '@/lib/maharaja/garment-prep';
-import { genlookPersonImageId } from '@/lib/maharaja/genlook-cache';
+import { uploadGenlookPersonImage } from '@/lib/maharaja/genlook-provider';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
     if (!image || !key) return NextResponse.json({ success: true, prepared: false });
     const rate = await enforceRateLimit(req, 'person-prepare', 40, 10 * 60 * 1000, typeof body.deviceId === 'string' ? body.deviceId : undefined);
     if (!rate.allowed) return NextResponse.json({ success: true, prepared: false });
-    const personImageId = await genlookPersonImageId(await genlookSourceFrom(image), key, image);
+    // Uploaded fresh for this exact photo (no stored lookup); the TV sends this id back with each of its looks.
+    const personImageId = await uploadGenlookPersonImage(await genlookSourceFrom(image), key);
     return NextResponse.json({ success: true, prepared: true, personImageId });
   } catch (error) {
     console.warn('Customer photo could not be prepared ahead:', error instanceof Error ? error.message : error);

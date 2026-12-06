@@ -16,8 +16,7 @@ import { tryOnEngineOrder } from '@/lib/maharaja/try-on-provider';
 import { getCatalogueProduct } from '@/lib/maharaja/catalogue';
 import { storagePathFromSignedUrl } from '@/lib/maharaja/photo-source';
 import { describeGarmentForGenlook, genlookSourceFrom, prepareGenlookPieces, type GenlookPiece } from '@/lib/maharaja/garment-prep';
-import { canFallbackFromGenlook, canRetryGenlook, generateGenlookTryOn, generateGenlookTryOnById, genlookCreditsPerLook, genlookResolution, isGenlookCacheMiss } from '@/lib/maharaja/genlook-provider';
-import { clearCachedPersonImageId, clearWarmGenlookProductId, getWarmGenlookProductId, resolveCachedPersonImageId } from '@/lib/maharaja/genlook-cache';
+import { canFallbackFromGenlook, canRetryGenlook, generateGenlookTryOn, generateGenlookTryOnById, genlookCreditsPerLook, genlookProductId, genlookResolution, isGenlookCacheMiss } from '@/lib/maharaja/genlook-provider';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { verifyOperatorRequest } from '@/lib/auth/operator';
 import { activeClientId, bindClient } from '@/lib/maharaja/client-context';
@@ -74,9 +73,6 @@ function formatGeminiImageError(error: any) {
  * A store garment's photo path, taken from the store's own catalogue record by its SKU (never from the link a
  * screen sends). '' for a customer's own outfit (OWN-…) or an unknown SKU.
  */
-/** The GenLook id fast path (saved person and garment ids instead of photos). Off: see where it is used. */
-const GENLOOK_FAST_ID_PATH = false;
-
 async function catalogueGarmentPath(sku: unknown): Promise<string> {
   if (typeof sku !== 'string' || !sku.trim() || sku.startsWith('OWN-')) return '';
   const product = await getCatalogueProduct(sku).catch(() => null);
@@ -342,63 +338,12 @@ export async function POST(req: NextRequest) {
     const clientPersonImageId = typeof body.genlookPersonImageId === 'string' && /^[A-Za-z0-9_-]{4,120}$/.test(body.genlookPersonImageId)
       ? body.genlookPersonImageId
       : undefined;
-    const rawPersonBase64 = typeof personInput === 'string' && personInput.startsWith('data:image/')
-      ? (personInput.split(',')[1] || '')
-      : '';
 
     let genlookCreditReserved = false;
     try {
         let rawBuffer: Buffer | null = null;
         let lastEngineError: unknown = null;
         let skipGenlookInLoop = false;
-
-        // Instant ID fast path: if this store garment is already registered at GenLook (from pre-warm) and
-        // the customer photo was already uploaded (e.g. via /api/ai/person-prepare), skip downloading the
-        // garment and skip all Sharp resizing, sending only the two IDs straight to GenLook.
-        // Off (6 Dec 2026): a man who picked a shirt got a saree look, and this path is the only one that sends
-        // saved ids instead of the photos picked. Every look now sends the actual garment and customer photos, so
-        // GenLook always sees exactly what was chosen; a few seconds slower. Switch back on only after it is proven.
-        const fastGenlookKey = GENLOOK_FAST_ID_PATH ? AI_CONFIG.GENLOOK_API_KEY?.trim() : '';
-        if (service === 'try-on' && !ownOutfitTryOn && engines[0] === 'genlook' && fastGenlookKey && cataloguePath && (clientPersonImageId || rawPersonBase64)) {
-          const [fastPersonId, fastProductId] = await Promise.all([
-            resolveCachedPersonImageId(rawPersonBase64 || undefined, clientPersonImageId),
-            getWarmGenlookProductId(body.catalogueProductId, cataloguePath, garmentType),
-          ]);
-          if (fastPersonId && fastProductId) {
-            if (!await reserveGenlookCredit(genlookCreditsPerLook())) {
-              engineNotes.push('GenLook fast-id: skipped, no GenLook credits free');
-              skipGenlookInLoop = true;
-            } else {
-              genlookCreditReserved = true;
-              genlookAttempted = true;
-              referencesReadyAt = Date.now();
-              const fastStartedAt = Date.now();
-              try {
-                rawBuffer = await generateGenlookTryOnById(fastPersonId, [fastProductId], fastGenlookKey, startedAt + 150_000 - Date.now());
-                imageProvider = 'genlook-try-on';
-                engineNotes.push(`GenLook ${genlookResolution()} fast-id ${Date.now() - fastStartedAt} ms`);
-              } catch (fastError) {
-                lastEngineError = fastError;
-                engineNotes.push(`GenLook fast-id: ${fastError instanceof Error ? fastError.message : 'failed'}`);
-                console.warn(`GenLook ID fast-path failed (${fastError instanceof Error ? fastError.message : 'unknown'}).`);
-                if (!canFallbackFromGenlook(fastError)) {
-                  genlookOutcomeUncertain = true;
-                  throw fastError;
-                }
-                if (isGenlookCacheMiss(fastError)) {
-                  await Promise.all([
-                    clearCachedPersonImageId(fastPersonId, rawPersonBase64 || undefined),
-                    clearWarmGenlookProductId(body.catalogueProductId, fastProductId),
-                  ]).catch(() => undefined);
-                } else if (!canRetryGenlook(fastError)) {
-                  await releaseGenlookCredit(genlookCreditsPerLook()).catch(() => undefined);
-                  genlookCreditReserved = false;
-                  skipGenlookInLoop = true;
-                }
-              }
-            }
-          }
-        }
 
         if (!rawBuffer) {
         const contents: any[] = [];
@@ -472,7 +417,9 @@ export async function POST(req: NextRequest) {
         const genlookGarment = genlookSources[1] || garmentBase64s[0];
         const baseProduct = {
           // Prefixed with the store, so GenLook keeps every store's products apart.
-          externalId: `${activeClientId()}-${!ownOutfitTryOn && typeof body.catalogueProductId === 'string' ? body.catalogueProductId : `customer-${garmentType}`}`,
+          // v2: registered with the garment's real name and category (GenLook reads the photo, title and
+          // description; it has no category field). The photo's fingerprint is added to this in genlookProductId.
+          externalId: `${activeClientId()}-${!ownOutfitTryOn && typeof body.catalogueProductId === 'string' ? `${body.catalogueProductId}-v2` : `customer-${garmentType}`}`,
           // A store piece keeps its own name; a customer's own outfit is named by its type.
           title: (!ownOutfitTryOn && typeof body.catalogueProductId === 'string' && typeof body.catalogueProductTitle === 'string'
             ? body.catalogueProductTitle
@@ -509,7 +456,21 @@ export async function POST(req: NextRequest) {
             }
             genlookAttempted = true;
             // One garment, one product: the whole photo with one exact description of that garment.
-            const piece: GenlookPiece = detectedSingle || { image: genlookGarment, product: { ...baseProduct, description: (await describeGarmentForGenlook(ai, genlookGarment, garmentType)).slice(0, 500) } };
+            const found: GenlookPiece = detectedSingle || { image: genlookGarment, product: { ...baseProduct, description: (await describeGarmentForGenlook(ai, genlookGarment, garmentType)).slice(0, 500) } };
+            // GenLook has no category field: it reads the photo, the title and the description. So a store garment
+            // always carries its own name, and the description starts with who it is for and its category.
+            const audienceWord = { women: "Women's", men: "Men's", girl: "Girls'", boy: "Boys'" }[customerCategory] || '';
+            const categoryLabel = typeof body.catalogueProductCategory === 'string'
+              ? body.catalogueProductCategory.replace(/^custom-/, '').replace(/-[a-z0-9]{6,}$/, '').replace(/-/g, ' ')
+              : '';
+            const piece: GenlookPiece = ownOutfitTryOn ? found : {
+              image: found.image,
+              product: {
+                ...found.product,
+                title: baseProduct.title,
+                description: `${audienceWord} ${categoryLabel || GENLOOK_GARMENT_DESCRIPTIONS[garmentType].title.toLowerCase()}: ${found.product.description}`.trim().slice(0, 500),
+              },
+            };
             // No fail state: a busy or failed GenLook look is sent once more, then the backup engine makes it.
             // GenLook gets at most until 150 s into the request, so the backup always has time left.
             for (let attempt = 0; attempt < 2 && !rawBuffer; attempt += 1) {
@@ -517,12 +478,25 @@ export async function POST(req: NextRequest) {
               if (budgetMs < 20_000) break;
               const genlookStartedAt = Date.now();
               try {
-                // The rule: the photo just taken and the garment photo picked go to GenLook, every look. No saved
-                // person id and no garment sent by an earlier id, so GenLook always sees exactly what was chosen.
+                // The photo just taken and the garment photo picked, nothing else:
+                // - the customer photo by the id GenLook gave the TV for this exact photo (no stored lookup);
+                // - the garment by its code, which is built here from this garment's own photo, so it can only be
+                //   that photo. GenLook skips its garment analysis on a known code: the fast path it recommends.
+                // A first use, or an expired id, sends the photos themselves (and registers the code for next time).
                 const genlookPerson = genlookSources[0] || personBase64;
-                rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, budgetMs);
+                const productCode = genlookProductId(piece.product.externalId, piece.image);
+                let how = 'photos sent';
+                if (clientPersonImageId) {
+                  try {
+                    rawBuffer = await generateGenlookTryOnById(clientPersonImageId, [productCode], key, budgetMs);
+                    how = 'by id';
+                  } catch (byIdError) {
+                    if (!isGenlookCacheMiss(byIdError)) throw byIdError;
+                  }
+                }
+                if (!rawBuffer) rawBuffer = await generateGenlookTryOn(genlookPerson, [piece], key, undefined, Math.max(20_000, startedAt + 150_000 - Date.now()));
                 imageProvider = 'genlook-try-on';
-                engineNotes.push(`GenLook ${genlookResolution()} ${Date.now() - genlookStartedAt} ms (photos sent)`);
+                engineNotes.push(`GenLook ${genlookResolution()} ${Date.now() - genlookStartedAt} ms (${how}) · ${productCode}`);
               } catch (error) {
                 lastEngineError = error;
                 engineNotes.push(`GenLook${attempt ? ' (again)' : ''}: ${error instanceof Error ? error.message : 'failed'}`);

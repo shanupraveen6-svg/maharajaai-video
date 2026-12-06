@@ -46,7 +46,9 @@ export async function warmCatalogueGarments({ budgetMs = 200_000, concurrency = 
   const db = getDb();
   if (!apiKey || !db) return { warmed: 0, left: 0 };
   const ai = new GoogleGenAI({ apiKey });
-  const genlookKey = AI_CONFIG.GENLOOK_API_KEY?.trim() || '';
+  // Garments are no longer pre-registered at GenLook: a look builds each garment's code from its own photo and
+  // registers it on first use. The pre-warm still prepares the cut-out and description and records photo sizes.
+  const genlookKey = '';
   const clientId = activeClientId();
   const stopAt = Date.now() + budgetMs;
   const products = await loadAllCatalogueRecords(false);
