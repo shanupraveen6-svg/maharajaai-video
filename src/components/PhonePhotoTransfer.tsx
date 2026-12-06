@@ -70,13 +70,15 @@ export default function PhonePhotoTransfer({
         });
         const data = await response.json();
         if (active && data.status === 'ready' && data.image) {
-          onPhotoRef.current(data.image);
-          await fetch(`/api/tv/photo-transfer/${transfer!.token}`, {
-            method: 'DELETE',
-            headers: { 'x-transfer-receiver': transfer!.receiver },
-          });
+          // Taken once: this transfer stops before anything else, so a failed clean-up can never hand the same
+          // photo over a second time.
+          active = false;
+          const { token, receiver } = transfer!;
           setTransfer(null);
           setQr('');
+          setMessage('');
+          onPhotoRef.current(data.image);
+          void fetch(`/api/tv/photo-transfer/${token}`, { method: 'DELETE', headers: { 'x-transfer-receiver': receiver } }).catch(() => undefined);
           return;
         }
       } catch {

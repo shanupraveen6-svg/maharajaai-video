@@ -81,8 +81,10 @@ export default function CatalogueBulkImport({
     const stamp = Date.now().toString(36).toUpperCase().slice(-5);
     const start = rows.length;
     const added: Staged[] = chosen.map((file, index) => ({
-      key: `${batch}:${start + index}`,
-      sku: `${kind === 'video' ? 'AIV' : 'MAH'}-${code}-${stamp}-${String(start + index + 1).padStart(3, '0')}`,
+      // Each row its own key, even after rows are removed (a key made from the row count could repeat).
+      key: `${batch}:${crypto.randomUUID()}`,
+      // 'UP' marks a store upload, so no upload code can ever match an old clean-up rule (such as MAH-BOYS-…).
+      sku: `${kind === 'video' ? 'AIV' : 'MAH'}-UP-${code}-${stamp}-${String(start + index + 1).padStart(3, '0')}`,
       gender: audience,
       category,
       image: URL.createObjectURL(file),

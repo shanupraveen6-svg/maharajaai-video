@@ -37,6 +37,8 @@ export default function PrivateLooksPage() {
 
 
   const [downloadingManual, setDownloadingManual] = useState(false);
+  // The looks as files once fetched for saving, reused if the share sheet is closed and Save is tapped again.
+  const fetchedLooksRef = useRef<Array<{ look: Look; blob: Blob }>>([]);
   const [downloadError, setDownloadError] = useState('');
   const [downloaded, setDownloaded] = useState(false);
   const [store, setStore] = useState({ name: '', instagramUrl: '' });
@@ -110,8 +112,10 @@ export default function PrivateLooksPage() {
     setDownloadingManual(true);
     setDownloadError('');
     try {
-      const files: Array<{ look: Look; blob: Blob }> = [];
-      for (const look of looks) {
+      // Looks already fetched (a share sheet that was closed) are reused, never fetched again: the server wipes
+      // them minutes after the first download.
+      const files: Array<{ look: Look; blob: Blob }> = fetchedLooksRef.current.length === looks.length ? fetchedLooksRef.current : [];
+      for (const look of files.length ? [] : looks) {
         const res = await fetch(`${look.downloadUrl}&lead=${encodeURIComponent(leadToken)}`, { cache: 'no-store' });
         if (res.status === 428) {
           leadGate.forgetLead();
@@ -120,10 +124,21 @@ export default function PrivateLooksPage() {
         if (!res.ok) throw new Error(looks.length > 1 ? 'A look could not be saved. Please try again.' : 'This look could not be saved. Please try again.');
         files.push({ look, blob: await res.blob() });
       }
+      fetchedLooksRef.current = files;
       const shareFiles = files.map(({ look, blob }) => new File([blob], `tryfocus-${(look.sku || 'look').toLowerCase().replace(/[^a-z0-9_-]/g, '')}.jpg`, { type: blob.type || 'image/jpeg' }));
       let shared = false;
       if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: shareFiles })) {
-        try { await navigator.share({ files: shareFiles, title: store.name || 'Your looks' }); shared = true; } catch { shared = false; }
+        try {
+          await navigator.share({ files: shareFiles, title: store.name || 'Your looks' });
+          shared = true;
+        } catch (shareError) {
+          // Closed the share sheet: nothing is downloaded behind the customer's back; Save works again on a tap.
+          if (shareError instanceof DOMException && shareError.name === 'AbortError') {
+            setDownloadError('Not saved yet. Tap Save again when you are ready.');
+            return;
+          }
+          shared = false;
+        }
       }
       if (!shared) {
         for (const [index, { look, blob }] of files.entries()) {

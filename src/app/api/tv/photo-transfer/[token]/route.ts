@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { createHash } from 'node:crypto';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { AI_CONFIG } from '@/lib/ai/config';
@@ -63,7 +64,12 @@ async function postHandler(req: NextRequest, context: Context) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) {
     return NextResponse.json({ valid: false, reason: 'Please choose a valid JPEG, PNG or WebP photo.' }, { status: 400, headers });
   }
+  // At most 8 checks per upload QR (each one is a paid Gemini call).
+  const checks = Number(record.checks || 0);
+  if (checks >= 8) return NextResponse.json({ valid: false, reason: 'Too many tries on this QR. Ask the display for a new one.' }, { status: 429, headers });
   const check = await analyzeCustomerPosture(bytes);
+  // The photo that passed is remembered by its fingerprint: only that exact photo may skip the check on send.
+  await savePhotoTransfer(token, { ...record, checks: checks + 1, ...(check.valid ? { approvedHash: createHash('sha256').update(bytes).digest('hex') } : {}) });
   return NextResponse.json({ valid: check.valid, reason: check.reason }, { status: 200, headers });
 }
 async function getHandler(req: NextRequest, context: Context) {
@@ -90,7 +96,9 @@ async function patchHandler(req: NextRequest, context: Context) {
   if (!(file instanceof File) || !file.size || file.size > 2 * 1024 * 1024) return NextResponse.json({ error: 'Choose a photo under 2 MB.' }, { status: 400, headers });
   const bytes = Buffer.from(await file.arrayBuffer());
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return NextResponse.json({ error: 'Please choose a valid photo.' }, { status: 400, headers });
-  if (form.get('prechecked') !== '1') {
+  // "Already checked" is trusted only for the exact photo that passed the check (never a form field alone).
+  const prechecked = form.get('prechecked') === '1' && Boolean(record.approvedHash) && createHash('sha256').update(bytes).digest('hex') === record.approvedHash;
+  if (!prechecked) {
     const check = await analyzeCustomerPosture(bytes);
     if (!check.valid) return NextResponse.json({ error: check.reason }, { status: 422, headers });
   }

@@ -7,24 +7,35 @@ import { cleanupPhoneLooks } from './phone-looks';
 export async function cleanupExpiredSessions(db: Firestore, bucket: Bucket, { budgetMs = 180_000 }: { budgetMs?: number } = {}) {
   const nowIso = new Date().toISOString();
   let expiredTvHandoffs = 0;
+  let itemFailures = 0;
+  // One item that cannot be deleted (a passing storage error) is counted and skipped: it never stops the sweep.
+  const each = async (task: () => Promise<void>, what: string) => {
+    try { await task(); } catch (error) { itemFailures += 1; console.error(`Privacy cleanup skipped one ${what}`, error); }
+  };
   const photoTransfers = await db.collection('tvPhotoTransfers').where('expiresAtMs', '<=', Date.now()).limit(100).get();
   for (const transfer of photoTransfers.docs) {
-    await bucket.deleteFiles({ prefix: `clients/${transfer.data?.()?.clientId || MAHARAJA_CLIENT_ID}/photo-transfers/${transfer.id}/`, force: true });
-    await transfer.ref.delete();
+    await each(async () => {
+      await bucket.deleteFiles({ prefix: `clients/${transfer.data?.()?.clientId || MAHARAJA_CLIENT_ID}/photo-transfers/${transfer.id}/`, force: true });
+      await transfer.ref.delete();
+    }, 'photo transfer');
   }
   const handoffs = await db.collection('tvTryOnHandoffs').where('expiresAtMs', '<=', Date.now()).limit(100).get();
   for (const handoff of handoffs.docs) {
-    await bucket.deleteFiles({ prefix: `clients/${handoff.data?.()?.clientId || MAHARAJA_CLIENT_ID}/tryon-handoffs/${handoff.id}/`, force: true });
-    await handoff.ref.delete();
-    expiredTvHandoffs += 1;
+    await each(async () => {
+      await bucket.deleteFiles({ prefix: `clients/${handoff.data?.()?.clientId || MAHARAJA_CLIENT_ID}/tryon-handoffs/${handoff.id}/`, force: true });
+      await handoff.ref.delete();
+      expiredTvHandoffs += 1;
+    }, 'looks handoff');
   }
   // Live Try-On session videos live for 1 hour.
   const mirrorRecordings = await db.collection('tvMirrorRecordings').where('expiresAtMs', '<=', Date.now()).limit(100).get();
   for (const recording of mirrorRecordings.docs) {
-    await bucket.deleteFiles({ prefix: `clients/${recording.data?.()?.clientId || MAHARAJA_CLIENT_ID}/mirror-recordings/${recording.id}/`, force: true });
-    await recording.ref.delete();
+    await each(async () => {
+      await bucket.deleteFiles({ prefix: `clients/${recording.data?.()?.clientId || MAHARAJA_CLIENT_ID}/mirror-recordings/${recording.id}/`, force: true });
+      await recording.ref.delete();
+    }, 'live recording');
   }
-  const expiredPhoneLooks = await cleanupPhoneLooks();
+  const expiredPhoneLooks = await cleanupPhoneLooks().catch((error) => { itemFailures += 1; console.error('Privacy cleanup skipped phone looks', error); return 0; });
   let expiredRateLimits = 0;
   const rateDeadline = Date.now() + 20_000;
   // Also handles old records without Timestamp expiry while Cloud TTL is pending.
@@ -127,13 +138,13 @@ export async function cleanupExpiredSessions(db: Firestore, bucket: Bucket, { bu
   }
 
   return {
-    success: failed === 0,
+    success: failed === 0 && itemFailures === 0,
     expiredTvHandoffs,
     expiredPhoneLooks,
     deleted,
     retainedForPromotion,
     preservedLive,
-    failed,
+    failed: failed + itemFailures,
     checkedAt: nowIso,
     expiredRateLimits,
   };

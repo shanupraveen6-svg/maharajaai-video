@@ -389,7 +389,11 @@ export async function loadAllCatalogueRecords(includeInactive = true): Promise<M
         const rawData = doc.data() as Partial<MaharajaCatalogueProduct>;
         if (rawData.deletedAt) { bySku.delete(doc.id); return; }
         if (isDeprecatedDemoProduct(doc.id, rawData.storagePath)) return;
-        const normalized = normalizeCatalogueProduct({ ...(bySku.get(doc.id) || {}), ...rawData, sku: doc.id }, idx + 1);
+        const base = bySku.get(doc.id);
+        // A record with no photo of its own (only switches, and no built-in garment under it) is not a garment:
+        // it is left out, never shown with a demo photo in its place.
+        if (!base && !rawData.storagePath && !rawData.garmentReferencePath) return;
+        const normalized = normalizeCatalogueProduct({ ...(base || {}), ...rawData, sku: doc.id }, idx + 1);
         bySku.set(normalized.sku, normalized);
       });
       allProducts = Array.from(bySku.values()).filter((item) => !isDeprecatedDemoProduct(item.sku, item.storagePath));
@@ -420,7 +424,10 @@ export async function listCatalogueProducts(
   const filtered = (includeInactive ? allProducts : allProducts.filter((item) => item.active !== false))
     .filter((item) => !options?.videoOnly || item.eligibleForVideo !== false)
     // Newest upload day first, so a fresh batch leads each category on the TV; the store's order within a day.
-    .sort((left, right) => (right.createdAt || '').slice(0, 10).localeCompare((left.createdAt || '').slice(0, 10)) || left.sortOrder - right.sortOrder);
+    // Newest upload day first; within a day, store uploads (sortOrder is their upload time) newest first, and the
+    // built-in collection keeps its own curated order.
+    .sort((left, right) => (right.createdAt || '').slice(0, 10).localeCompare((left.createdAt || '').slice(0, 10))
+      || (left.sortOrder > 1e12 && right.sortOrder > 1e12 ? right.sortOrder - left.sortOrder : left.sortOrder - right.sortOrder));
 
   const safeLimit = Math.min(Math.max(1, limit), 100);
   const sliced = filtered.slice(Math.max(0, offset), Math.max(0, offset) + safeLimit);
@@ -458,7 +465,13 @@ export async function getCatalogueProduct(sku: string): Promise<MaharajaCatalogu
     if (snapshot.exists) {
       const data = snapshot.data() as Partial<MaharajaCatalogueProduct>;
       if (data.deletedAt) return null;
-      const product = normalizeCatalogueProduct(data);
+      // A stored record may hold only a switch or two (Live Try-On, Trending…) for a built-in garment: it is laid
+      // over that garment's full record, exactly as the catalogue list does, so the photo is always its own.
+      const builtIn = activeClientId() === MAHARAJA_CLIENT_ID ? COMBINED_FALLBACK_CATALOGUE.find((product) => product.sku === cleanSku) : undefined;
+      const merged = { ...(builtIn || {}), ...data, sku: cleanSku };
+      // No photo of its own: the garment cannot be tried on (never a demo photo in its place).
+      if (!merged.storagePath && !merged.garmentReferencePath) return null;
+      const product = normalizeCatalogueProduct(merged);
       const ruled = applyMaharajaCatalogueRules(product);
       return ruled && ruled.active ? ruled : null;
     }
@@ -543,7 +556,9 @@ export async function updateCatalogueProduct(
   if (db) {
     const snap = await db.collection(collectionPath()).doc(cleanSku).get();
     if (snap.exists) {
-      existing = normalizeCatalogueProduct(snap.data() as Partial<MaharajaCatalogueProduct>);
+      // Laid over the built-in record (a stored record may hold only switches), so an edit never saves a demo photo.
+      const builtIn = activeClientId() === MAHARAJA_CLIENT_ID ? COMBINED_FALLBACK_CATALOGUE.find((item) => item.sku === cleanSku) : undefined;
+      existing = normalizeCatalogueProduct({ ...(builtIn || {}), ...(snap.data() as Partial<MaharajaCatalogueProduct>), sku: cleanSku });
     }
   } else {
     existing = getMockCatalogueMap().get(cleanSku);
