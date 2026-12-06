@@ -18,6 +18,8 @@ const SESSION_SECONDS = 20;
     lets the last piece show on the customer before the clock ends. */
 const SWAP_SECONDS = 15;
 const SWAP_CLOSES_AT = SESSION_SECONDS - SWAP_SECONDS;
+/** Seconds to wait before each new try when Decart says its live session limit is reached. */
+const BUSY_WAITS = [5, 10, 15];
 const READY_COUNTDOWN_SECONDS = 6;
 // MP4 first: phones play it everywhere; Chrome on older TVs falls back to WebM.
 const RECORDING_TYPES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
@@ -95,6 +97,8 @@ export default function LucyLiveMirror({
   // The engine was busy (its last session still closing): one automatic try again, a few seconds later.
   const busyRetryRef = useRef<number | null>(null);
   const busyRetriedRef = useRef(false);
+  /** How many times this start has waited for a busy engine (see BUSY_WAITS). */
+  const busyTriesRef = useRef(0);
   const [busyRetryIn, setBusyRetryIn] = useState<number | null>(null);
 
   const isChild = group === 'kids';
@@ -287,6 +291,7 @@ export default function LucyLiveMirror({
     if (consentMissing && !parentApproved) { setError('A parent or guardian must approve first.'); return; }
     clearBusyRetry();
     busyRetriedRef.current = false;
+    busyTriesRef.current = 0;
     setError('');
     clearCountdownTimer();
     setSession('ready');
@@ -335,24 +340,31 @@ export default function LucyLiveMirror({
         if (stopped) return;
         stopped = true;
         closeRealtimeConnections();
-        // Lucy 2.1 VTON did not connect: the same garment goes straight to Lucy 2.5, with no tap.
-        if (appIndex === 0) { void startLucyLiveSession(piece, 1); return; }
+        const busy = /concurrent|session limit|limit reached|busy/i.test(message);
+        // Every failed start is recorded in the store's activity (no credit), so the reason can be traced.
+        void fetch('/api/fal/realtime-session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ failed: message, app, attempt: busyTriesRef.current + 1 }) }).catch(() => undefined);
+        // "Concurrent session limit reached" is an account-wide limit: the last session is still closing on
+        // Decart's side. Opening another model or session now only adds to it, so the TV waits and tries the
+        // SAME model again (after 5, 10, then 15 seconds), with a calm "getting ready" line, not an error.
+        if (busy && busyTriesRef.current < BUSY_WAITS.length) {
+          const wait = BUSY_WAITS[busyTriesRef.current];
+          busyTriesRef.current += 1;
+          setSession('connecting');
+          setError('');
+          let left = wait;
+          setBusyRetryIn(left);
+          busyRetryRef.current = window.setInterval(() => {
+            left -= 1;
+            if (left <= 0) { clearBusyRetry(); void startLucyLiveSession(piece, appIndex); }
+            else setBusyRetryIn(left);
+          }, 1000);
+          return;
+        }
+        // A real model failure (not busy): the same garment goes straight to Lucy 2.5 once, with no tap.
+        if (!busy && appIndex === 0) { void startLucyLiveSession(piece, 1); return; }
         setSession('error');
-        // "Concurrent session limit reached": the engine has no free session (the last one still closing, or
-        // the fal.ai balance too low to open one). The customer sees a plain line, the TV tries once more by
-        // itself after 12 seconds, then offers the photo Try-On.
-        if (/concurrent|session limit|limit reached|busy/i.test(message)) {
-          setError(busyRetriedRef.current ? 'Live Try-On is not available right now. Try it on a photo instead.' : 'Live Try-On is busy right now.');
-          if (!busyRetriedRef.current) {
-            busyRetriedRef.current = true;
-            let left = 12;
-            setBusyRetryIn(left);
-            busyRetryRef.current = window.setInterval(() => {
-              left -= 1;
-              if (left <= 0) { clearBusyRetry(); void startLucyLiveSession(piece); }
-              else setBusyRetryIn(left);
-            }, 1000);
-          }
+        if (busy) {
+          setError('Live Try-On is not available right now. Try it on a photo instead.');
           return;
         }
         // Engine codes (INTERNAL_ERROR…) are never shown to a customer.
@@ -432,6 +444,7 @@ export default function LucyLiveMirror({
   }
 
   function cancelCurrent() {
+    clearBusyRetry();
     if (session === 'live') { void endLiveSession(); return; }
     closeRealtimeConnections();
     setSession('idle');
@@ -652,7 +665,8 @@ export default function LucyLiveMirror({
         {session === 'connecting' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-ink/70 p-8 text-center text-white">
             <LoaderCircle className="h-16 w-16 animate-spin" />
-            <p className="mt-4 text-3xl font-bold">Dressing you in {garment?.title}</p>
+            <p className="mt-4 text-3xl font-bold">{busyRetryIn !== null ? 'Getting the live camera ready…' : `Dressing you in ${garment?.title || ''}`}</p>
+            {busyRetryIn !== null && <p className="mt-2 text-xl text-white/80">Starting again in {busyRetryIn} s</p>}
           </div>
         )}
 
@@ -670,7 +684,7 @@ export default function LucyLiveMirror({
               <ShieldAlert className="mt-0.5 h-7 w-7 shrink-0 text-danger" />
               <div className="min-w-0">
                 <p className="text-lg font-bold text-ink">Live Try-On is not running.</p>
-                <p className="mt-1 text-base text-muted">{error}{busyRetryIn !== null ? ` Trying again in ${busyRetryIn} s…` : ''}</p>
+                <p className="mt-1 text-base text-muted">{error}</p>
                 <div className="mt-3 flex flex-wrap gap-3">
                   {garment && <button type="button" onClick={() => startSession(garment)} className="tf-btn tf-btn-primary !min-h-16 px-6 text-lg">Try again</button>}
                   {onUsePhotoTryOn && garment && (

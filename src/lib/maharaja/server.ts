@@ -120,6 +120,7 @@ export type MaharajaActivity = {
     | 'video-ready'
     | 'video-failed'
     | 'image-failed'
+    | 'live-failed'
     | 'video'
     | 'go-live'
     | 'retry'
