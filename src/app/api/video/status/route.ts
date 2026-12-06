@@ -63,6 +63,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, status: 'processing', providerStatus: 'SWITCHING', jobId });
   }
 
+  // Still being prepared (the photos are being readied, nothing sent to the engine yet): just processing.
+  if (job.status === 'preparing' || !job.statusUrl) {
+    return NextResponse.json({ success: true, status: 'processing', providerStatus: 'PREPARING', jobId });
+  }
+
   const falKey = process.env.FAL_KEY?.trim();
   if (!falKey) return NextResponse.json({ success: false, status: 'failed', error: 'Video provider is temporarily unavailable.' }, { status: 503 });
   /** Moves the job to the next engine; true when it was resubmitted (the customer keeps waiting). */

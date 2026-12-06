@@ -45,8 +45,9 @@ assert.doesNotMatch(master, /await fetch\(trimmed\)/);
 assert.doesNotMatch(master, /FalTryOnRejected/);
 assert.doesNotMatch(experience, /automatically failing over/i);
 assert.doesNotMatch(experience, /startVideoTest\('pixverse-c1'\)/);
-// The phone makes the AI Video with H3 Max (the server falls back to Gemini Omni Flash).
-assert.match(experience, /videoModel: 'h3-max'/);
+// The phone names no engine: the server picks the healthy one in its own order (H3 Max first, then Gemini Omni).
+assert.doesNotMatch(experience, /videoModel:/);
+assert.match(await readFile(new URL('../src/lib/maharaja/video-engines.ts', import.meta.url), 'utf8'), /DEFAULT_ORDER[^=]*=\s*\[\s*'h3-max'/);
 assert.match(videoModels, /h3-max/);
 assert.doesNotMatch(videoModels, /pixverse|vidu/i, 'Only H3 Max and Gemini Omni make the video');
 assert.doesNotMatch(videoModels, /isVideoModelTestingEnabled/);

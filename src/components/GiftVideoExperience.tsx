@@ -93,19 +93,29 @@ export default function GiftVideoExperience({ accessCode }: { accessCode: string
   const exitGuard = useExitGuard({ what: 'video', protect: Boolean(personPhoto || masterUrl) && stage !== 'result' });
 
   const pollVideo = useCallback(async (jobId: string) => {
-    // Checks the same job every few seconds; a refresh resumes it without a second request.
-    while (true) {
+    // Checks the same job every few seconds; a refresh resumes it without a second request. A dropped
+    // connection (a locked phone waking up) or a passing server error never stops it: it keeps checking, for up
+    // to 15 minutes. Only a real failure, or a job that no longer exists, ends it.
+    const giveUpAt = Date.now() + 15 * 60 * 1000;
+    while (Date.now() < giveUpAt) {
       await new Promise((resolve) => window.setTimeout(resolve, 3000));
-      const response = await fetch(`/api/video/status?jobId=${encodeURIComponent(jobId)}&accessCode=${encodeURIComponent(accessCode)}`, { cache: 'no-store' });
+      let response: Response;
+      try {
+        response = await fetch(`/api/video/status?jobId=${encodeURIComponent(jobId)}&accessCode=${encodeURIComponent(accessCode)}`, { cache: 'no-store' });
+      } catch {
+        continue;
+      }
       const data = await response.json().catch(() => ({}));
       if (data.status === 'ready' && data.videoUrl) {
         setVideoUrl(data.videoUrl);
         setStage('result');
         return;
       }
-      if (data.status === 'unknown') continue;
-      if (!response.ok || data.status === 'failed') throw new Error(data.error || 'The video could not be made. Please try again.');
+      if (data.status === 'failed' || response.status === 401 || response.status === 403 || response.status === 404) {
+        throw new Error(data.error || 'The video could not be made. Please try again.');
+      }
     }
+    throw new Error('The video is taking too long. Scan the same QR again to check on it.');
   }, [accessCode]);
 
   useEffect(() => {
@@ -141,6 +151,12 @@ export default function GiftVideoExperience({ accessCode }: { accessCode: string
         if (pass.catalogueProduct?.sku) { setPiece(pass.catalogueProduct); setSelectedSku(pass.catalogueProduct.sku); }
         if (pass.videoMasterConceptId) setConceptId(pass.videoMasterConceptId);
         if (pass.videoReferenceSessionId) setSessionId(pass.videoReferenceSessionId);
+        // A video already made: re-scanning or reloading shows it (never starts a second, paid video).
+        if (pass.videoDone && pass.videoReferenceSessionId) {
+          if (pass.videoMasterUrl) setMasterUrl(pass.videoMasterUrl);
+          setStage('result');
+          return;
+        }
         // Resume where the customer left off: a video being made, a portrait, or the start.
         if (pass.activeVideoJobId && pass.videoReferenceSessionId) {
           setVideoJobId(pass.activeVideoJobId);
@@ -301,7 +317,8 @@ export default function GiftVideoExperience({ accessCode }: { accessCode: string
       const data = await readJson(await fetch('/api/video/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessCode, sessionId: targetSessionId, videoModel: 'h3-max' }),
+        // No model named here: the server picks the healthy engine in its own order (H3 Max first, then the backup).
+        body: JSON.stringify({ accessCode, sessionId: targetSessionId }),
       }));
       setVideoJobId(data.jobId);
       await pollVideo(data.jobId);

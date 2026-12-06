@@ -206,9 +206,10 @@ export default function TvPlayerPage() {
     return value;
   }
 
+  /** The city the customer typed for Go Live; with none, Maharaja's own city (other stores show no city). */
   function displayCustomerLocality(playback: PlaybackItem | null): string {
-    void playback;
-    return TV_LOCALITY;
+    const typed = String(playback?.customerLocality || '').trim();
+    return typed || (screenBrand.clientId === 'maharaja' ? TV_LOCALITY : '');
   }
 
   function resetExternalAudio() {
@@ -547,6 +548,7 @@ export default function TvPlayerPage() {
             liveAudioUrl: data.liveAudioUrl || getLiveAudioTrack(data.queueId || data.reservationId || data.videoUrl),
             customerName: data.customerName || null,
             customerLocality: data.customerLocality || null,
+            eventId: data.eventId || null,
             playbackMode: data.playbackMode || 'embedded',
             durationSeconds: data.durationSeconds || null,
             playbackRate: data.playbackRate || 1,

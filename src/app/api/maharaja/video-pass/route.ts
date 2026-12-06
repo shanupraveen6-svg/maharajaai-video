@@ -1,3 +1,4 @@
+import { RESULT_LIFETIME_MS } from '@/lib/maharaja/retention';
 import crypto from 'crypto';
 import { resolveAccess } from '@/lib/maharaja/access';
 import { NextRequest, NextResponse } from 'next/server';
@@ -132,9 +133,9 @@ export async function POST(req: NextRequest) {
     }
 
     const now = Date.now();
-    // Every customer reward is valid for one day. This matches the WhatsApp/QR
-    // handoff policy and lets a shopper safely continue after leaving the counter.
-    const validityMs = 24 * 60 * 60 * 1000;
+    // The TV's portrait QR works for 1 hour (what the TV tells the customer, and the retention rule); counter
+    // QRs (tablet or billing link) keep one day, since they may be handed out before the customer scans.
+    const validityMs = body.source === 'tv-kiosk' ? RESULT_LIFETIME_MS : 24 * 60 * 60 * 1000;
     // Counter QRs (tablet or billing link) may be printed or shown before the customer scans,
     // so their 24-hour window starts on first open.
     const counterPass = body.source === 'tablet-kiosk' || (hasValidBillingCode && body.source !== 'tv-kiosk');

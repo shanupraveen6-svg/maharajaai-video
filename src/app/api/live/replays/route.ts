@@ -333,8 +333,9 @@ function replayItem(video: any, index: number, labels: StoreLabels, queueMeta: a
       ? queueMeta?.liveAudioUrl || video.liveAudioUrl || getLiveAudioTrack(replayId, queueMeta?.eventId || video.eventId)
       : null,
     customerName,
-    customerLocality: isShowcaseSample ? labels.showroomName : (video.customerLocality && activeClientId() !== MAHARAJA_CLIENT_ID ? video.customerLocality : labels.locality),
+    customerLocality: isShowcaseSample ? labels.showroomName : (video.customerLocality || labels.locality),
     createdAt: video.createdAt || null,
+    eventId: queueMeta?.eventId || video.eventId || null,
     format: getVideoFormat(storagePath),
     ...profile,
     source: 'replay' as const,

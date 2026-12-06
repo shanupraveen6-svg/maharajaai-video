@@ -115,7 +115,6 @@ export function useLeadGate({ kind, ref, source }: { kind: LeadKind; ref: string
             value={phone}
             onChange={(event) => setPhone(tenDigits(event.target.value))}
             inputMode="numeric"
-            maxLength={10}
             pattern="[0-9]{10}"
             autoComplete="tel-national"
             placeholder="9876543210"

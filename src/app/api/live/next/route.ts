@@ -171,7 +171,10 @@ export async function GET(req: NextRequest) {
           storagePath,
           playbackProfile: getVideoPlaybackProfile(videoData, storagePath),
           customerName,
-          customerLocality: cleanDisplayText(queueData.customerLocality) || cleanDisplayText(videoData.customerLocality) || 'தஞ்சாவூர்',
+          // The city the customer typed; the player falls back to the store's own city.
+          customerLocality: cleanDisplayText(queueData.customerLocality) || cleanDisplayText(videoData.customerLocality) || null,
+          // The festival the video was made for, so the player's heading matches it.
+          eventId: (queueData.eventId || videoData.eventId || null) as string | null,
           liveAudioUrl: queueData.liveAudioUrl || null
         };
       });
@@ -209,6 +212,7 @@ export async function GET(req: NextRequest) {
         videoUrl: signedUrl,
         customerName: result.customerName || null,
         customerLocality: result.customerLocality || null,
+        eventId: result.eventId || null,
         liveAudioUrl: result.playbackProfile.playbackMode === 'external' ? result.liveAudioUrl || null : null,
         ...result.playbackProfile,
       });
@@ -289,7 +293,8 @@ export async function GET(req: NextRequest) {
         timesPlayed: Number(nextItem.timesPlayed || 0),
         videoUrl: signedUrl,
         customerName: mockCustomerName,
-        customerLocality: cleanDisplayText((nextItem as any).customerLocality) || cleanDisplayText((video as any).customerLocality) || 'தஞ்சாவூர்',
+        customerLocality: cleanDisplayText((nextItem as any).customerLocality) || cleanDisplayText((video as any).customerLocality) || null,
+        eventId: (nextItem as any).eventId || (video as any).eventId || null,
         liveAudioUrl: playbackProfile.playbackMode === 'external' ? (nextItem as any).liveAudioUrl || null : null,
         ...playbackProfile,
       });

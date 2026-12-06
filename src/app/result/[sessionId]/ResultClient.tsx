@@ -345,12 +345,15 @@ export default function ResultClient({
     if (!liveConsent || (childCategory && !guardianLiveConsent) || goLiveSubmitting || !videoJobId) return;
     return leadGate.withLead(async (leadToken) => {
       const given = leadGate.details();
-      await sendToGoLive(given.name || customerName, given.city || customerLocality);
+      // Go Live failed (switched off for the store, or already queued): the reason stays on screen and nothing
+      // downloads, so the customer never thinks the video is going to the showroom screen when it is not.
+      const sent = await sendToGoLive(given.name || customerName, given.city || customerLocality);
+      if (!sent) return;
       await saveBundle(leadToken, false);
     });
   };
 
-  const sendToGoLive = async (name: string, city: string) => {
+  const sendToGoLive = async (name: string, city: string): Promise<boolean> => {
     setGoLiveSubmitting(true);
     setLiveError(null);
     try {
@@ -378,9 +381,10 @@ export default function ResultClient({
       setCountdownSeconds(0);
       setLiveFarewell(true);
       setThankYouMode('live');
-      setLiveFarewell(true);
+      return true;
     } catch (caught) {
       setLiveError(caught instanceof Error ? caught.message : 'Go Live failed.');
+      return false;
     } finally {
       setGoLiveSubmitting(false);
     }
