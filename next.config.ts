@@ -1,6 +1,19 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Files from public/ are served by the CDN; a server function bundles only those it reads itself. Without
+  // this every function carried the whole public folder (~105 MB), filling Vercel's Functions Storage.
+  // Keys are route patterns matched against '/app/<route>' (how Next names app routes); '!{…}' means every
+  // route except those listed.
+  outputFileTracingExcludes: {
+    // Never read by server code.
+    '*': ['./public/downloads/**/*', './public/silk_sarees_collages.zip', './public/videos/**/*'],
+    // Garment images: only Try-On, the catalogue (photo route for Live Try-On, preparation, checks), the admin
+    // live check and the poster route read them from disk.
+    '!{/app/api/ai/master-image,/app/api/maharaja/catalogue,/app/api/maharaja/catalogue/**,/app/api/admin/live-check,/app/api/maharaja/posters}': ['./public/images/**/*'],
+    // Audio: only the two routes that build the branded video files.
+    '!{/app/api/video/status,/app/api/video/webhook}': ['./public/audio/**/*'],
+  },
   // ffmpeg-static resolves its binary at runtime. Include it only with the
   // routes that create the branded customer and showroom MP4 files.
   outputFileTracingIncludes: {
