@@ -11,7 +11,10 @@ const SUPPORTED_IMAGE_TYPES = new Set([
 export function validateSourceImage(file: File, maxBytes = MAX_SOURCE_IMAGE_BYTES) {
   if (!file.size) throw new Error('The selected image is empty. Choose another photo.');
   if (file.size > maxBytes) throw new Error('The selected image is too large. Choose an image below 12 MB.');
-  if (!SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase())) {
+  // A photo picked through the Files app may come with no type: its name then says whether it is a photo.
+  const byName = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+  const untyped = !file.type || file.type === 'application/octet-stream';
+  if (!SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase()) && !(untyped && byName)) {
     throw new Error('Use a JPG, PNG, WEBP, HEIC, or HEIF image.');
   }
 }

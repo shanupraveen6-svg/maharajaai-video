@@ -1430,6 +1430,17 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
   const footerEndSession = !isTablet && ((isTryOnMode && tryOnStage === 'result')
     || (mode === 'live-tryon' && livePhase === 'result')
     || (mode === 'catalogue-video' && videoStage === 'portrait' && !videoGeneratingMaster));
+  const showSessionBar = !isTablet && inProcess && !footerEndSession;
+  // The session bar's real height, so every screen and bottom bar sits above it (no overlap, no gap).
+  const footerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const element = footerRef.current;
+    if (!showSessionBar || !element || typeof ResizeObserver === 'undefined') { root.style.setProperty('--tv-footer-h', '0px'); return; }
+    const observer = new ResizeObserver(([entry]) => root.style.setProperty('--tv-footer-h', `${Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)}px`));
+    observer.observe(element);
+    return () => { observer.disconnect(); root.style.setProperty('--tv-footer-h', '0px'); };
+  }, [showSessionBar]);
   // Creating and result screens: the brand row gives way so the look gets the height; Back and End session stay.
   const compactHeader = !isTablet && ((isTryOnMode && (tryOnStage === 'generating' || tryOnStage === 'result'))
     || (mode === 'catalogue-video' && videoStage === 'portrait')
@@ -1440,7 +1451,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
 
   return (
     // No long-press menu on the shared screen ("Open image in new tab" would leave the kiosk).
-    <main className="tv-kiosk min-h-screen bg-[#F4F5F2] text-ink" onContextMenu={(event) => event.preventDefault()}>
+    <main className="tv-kiosk min-h-screen bg-[#F4F5F2] pb-[var(--tv-footer-h,0px)] text-ink" onContextMenu={(event) => event.preventDefault()}>
       {!customersOn && !isTablet && <TvPromoPlayer clientName={clientName} />}
       {/* Tablet with customer screens off: a plain notice, so staff never start a photo the server would refuse. */}
       {!customersOn && isTablet && (
@@ -1485,31 +1496,15 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
             </button>
           </nav>
         ) : inProcess ? (
-          // A customer is in the middle of something: Back and End session only (and, in Image Try-On after the
-          // photo, the two ways to try: the store's collection or their own garment).
-          <nav className="tv-mode-nav tv-session-nav mx-auto flex max-w-[1080px] items-stretch gap-3 px-8 pb-5" aria-label="This session">
-            {hasHeaderBack
-              ? <BackButton onClick={headerBack} />
-              : <span className="tv-session-button invisible" aria-hidden="true" />}
-            {imageSourceTabs ? (
-              <div className="tv-source-tabs grid min-w-0 flex-1 grid-cols-2 gap-1">
-                <button type="button" aria-current={imageSource === 'catalogue' ? 'page' : undefined} onClick={() => chooseTryOnSource('catalogue')} className={`tv-mode-button ${imageSource === 'catalogue' ? 'is-active' : ''}`}>
-                  <Sparkles className="h-6 w-6" /><span>Store collection</span>
-                </button>
-                <button type="button" aria-current={imageSource === 'own-garment' ? 'page' : undefined} onClick={() => chooseTryOnSource('own-garment')} className={`tv-mode-button ${imageSource === 'own-garment' ? 'is-active' : ''}`}>
-                  <Shirt className="h-6 w-6" /><span>My own outfit</span>
-                </button>
-              </div>
-            ) : compactHeader ? (
-              // The brand row is hidden here: the store's logo (or name) stays, small, between Back and End session.
-              <span className="flex min-w-0 flex-1 items-center justify-center gap-3">
-                {storeLogo
-                  ? <img src={storeLogo} alt="" onError={dropStoreLogo} className="h-12 max-w-[160px] shrink-0 object-contain" />
-                  : <span className="truncate text-2xl font-bold text-ink">{clientName}</span>}
-              </span>
-            ) : <span className="flex-1" />}
-            {footerEndSession ? <span className="tv-session-button invisible" aria-hidden="true" /> : <EndSessionButton onClick={endSession} />}
-          </nav>
+          // A customer is in the middle of something: the top shows only who this is (the store); Back, the two
+          // ways to try and End session sit in the bottom bar, within reach on the portrait TV.
+          compactHeader ? (
+            <div className="mx-auto flex max-w-[1080px] items-center justify-center px-8 py-3">
+              {storeLogo
+                ? <img src={storeLogo} alt="" onError={dropStoreLogo} className="h-12 max-w-[200px] object-contain" />
+                : <span className="truncate text-2xl font-bold text-ink">{clientName}</span>}
+            </div>
+          ) : null
         ) : (
           <nav className={`tv-mode-nav mx-auto grid max-w-[1080px] gap-3 px-8 pb-5 ${['grid-cols-1', 'grid-cols-2', 'grid-cols-3'][[true, videoOn, liveOn].filter(Boolean).length - 1]}`} aria-label="Choose an experience">
             <button type="button" aria-current={mode === 'image-tryon' ? 'page' : undefined} onClick={() => navigateTo('image-tryon')} className={`tv-mode-button ${mode === 'image-tryon' ? 'is-active' : ''}`}>
@@ -1677,7 +1672,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                         </div>
                       </div>
                     </div>
-                    <button type="button" disabled={selectedLooks.length === 0 || consentMissing} onClick={() => { setSelectedProduct(selectedLooks[0]); void runCatalogueBatch(customerPhoto); }} className="tf-btn tf-btn-primary !min-h-16 shrink-0 px-8 text-lg">
+                    <button type="button" disabled={selectedLooks.length === 0 || consentMissing} onClick={() => { setSelectedProduct(selectedLooks[0]); void runCatalogueBatch(customerPhoto); }} className="tf-btn tf-btn-primary !min-h-24 shrink-0 px-10 text-2xl">
                       <Sparkles className="h-5 w-5" /> {selectedLooks.length > 1 ? `Generate ${selectedLooks.length} looks` : 'Generate my look'}
                     </button>
                   </div>
@@ -1693,7 +1688,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
               const chosenLabel = ownTypes.find((type) => type.id === ownGarmentType)?.label || '';
               const ownCameraLive = cameraOpen && cameraTarget === 'own-garment';
               return (
-                <div className="flex flex-col md:h-[calc(100dvh-var(--tv-header-h,240px))] md:overflow-hidden">
+                <div className="flex flex-col md:h-[calc(100dvh-var(--tv-header-h,240px)-var(--tv-footer-h,0px))] md:overflow-hidden">
                   <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-2">
                     <PageTitle size="lg" title="My own outfit" subtitle={ownGarmentType ? 'Hold it up or lay it flat.' : undefined} />
                     <button type="button" onClick={() => void openCameraFor('own-person')} className="tv-chip group flex shrink-0 items-center gap-3 rounded-2xl border border-line bg-white p-1.5 pr-3 text-left hover:border-ink">
@@ -1761,9 +1756,9 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                     <p className="text-lg font-semibold">{chosenLabel || 'Choose what you are showing'}</p>
                     <div className="flex shrink-0 items-center gap-3">
                       {ownGarmentPhoto && (
-                        <button type="button" onClick={retakeOwnGarment} className="tf-btn tf-btn-secondary !min-h-16 px-6 text-lg font-bold"><RefreshCw className="h-5 w-5" /> Retake</button>
+                        <button type="button" onClick={retakeOwnGarment} className="tf-btn tf-btn-secondary !min-h-24 px-8 text-2xl font-bold"><RefreshCw className="h-6 w-6" /> Retake</button>
                       )}
-                      <button type="button" disabled={!ownGarmentPhoto || !ownGarmentType || consentMissing} onClick={() => void runTryOnGeneration(customerPhoto, ownGarmentPhoto)} className="tf-btn tf-btn-primary !min-h-16 shrink-0 px-8 text-lg"><Sparkles className="h-5 w-5" /> Generate my look</button>
+                      <button type="button" disabled={!ownGarmentPhoto || !ownGarmentType || consentMissing} onClick={() => void runTryOnGeneration(customerPhoto, ownGarmentPhoto)} className="tf-btn tf-btn-primary !min-h-24 shrink-0 px-10 text-2xl"><Sparkles className="h-5 w-5" /> Generate my look</button>
                     </div>
                   </div>
                 </div>
@@ -2206,7 +2201,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                       type="button"
                       disabled={!videoPersonPhoto || !videoPieceChosen || ((videoAudience === 'boys' || videoAudience === 'girls') && !videoGuardianConsent)}
                       onClick={() => setVideoStage('look')}
-                      className="tf-btn tf-btn-primary !min-h-16 shrink-0 px-8 text-lg"
+                      className="tf-btn tf-btn-primary !min-h-24 shrink-0 px-10 text-2xl"
                     >
                       Pick a location <ArrowRight className="h-5 w-5" />
                     </button>
@@ -2255,7 +2250,7 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                     type="button"
                     disabled={!videoConceptId || videoGeneratingMaster}
                     onClick={() => { setPortraitRetryUsed(false); void generateCatalogueVideoMasterOnTv(); }}
-                    className="tf-btn tf-btn-primary !min-h-16 shrink-0 px-8 text-lg"
+                    className="tf-btn tf-btn-primary !min-h-24 shrink-0 px-10 text-2xl"
                   >
                     <Sparkles className="h-5 w-5" /> Create my portrait
                   </button>
@@ -2352,11 +2347,33 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
         {mode === 'wall-qr' && isTablet && <TabletWallQr clientName={clientName} />}
       </div>
 
+      {/* The session bar (TV, past Who): Back on the left, the two ways to try in the middle (Try-On, after the photo),
+          End session on the right. At the bottom, in reach; result screens carry their own large End session. */}
+      {showSessionBar && (
+        <nav ref={footerRef} className="tv-session-footer fixed inset-x-0 bottom-0 z-40 border-t-2 border-line bg-white shadow-[0_-6px_24px_rgb(0_0_0/0.08)]" aria-label="This session">
+          <div className="mx-auto flex max-w-[1080px] items-stretch gap-3 px-6 py-4">
+            {hasHeaderBack
+              ? <BackButton onClick={headerBack} />
+              : <span className="tv-session-button invisible" aria-hidden="true" />}
+            {imageSourceTabs ? (
+              <div className="tv-source-tabs grid min-w-0 flex-1 grid-cols-2 gap-2">
+                <button type="button" aria-current={imageSource === 'catalogue' ? 'page' : undefined} onClick={() => chooseTryOnSource('catalogue')} className={`tv-mode-button ${imageSource === 'catalogue' ? 'is-active' : ''}`}>
+                  <Sparkles className="h-6 w-6" /><span>Store collection</span>
+                </button>
+                <button type="button" aria-current={imageSource === 'own-garment' ? 'page' : undefined} onClick={() => chooseTryOnSource('own-garment')} className={`tv-mode-button ${imageSource === 'own-garment' ? 'is-active' : ''}`}>
+                  <Shirt className="h-6 w-6" /><span>My own outfit</span>
+                </button>
+              </div>
+            ) : <span className="flex-1" />}
+            <EndSessionButton onClick={endSession} />
+          </div>
+        </nav>
+      )}
+
       {/* =========================================================
-          FULL-SCREEN CAMERA. The feed fills the whole screen, like a real camera; the header, the guide
-          frame, the upload QR and the controls all float over it. The customer's photo has the QR, in the
-          top-right corner, to send one from the phone instead; the outfit photo is taken with the camera
-          only (no QR).
+          FULL-SCREEN CAMERA. The feed fills the whole screen, like a real camera; the store's name sits at the
+          top, and the upload QR (customer photo only; the outfit photo is camera only) and every action sit at
+          the bottom, in reach on the portrait TV.
          ========================================================= */}
       {cameraOpen && cameraTarget !== 'own-garment' && (
         <div className="fixed inset-0 z-50 overflow-hidden bg-black text-white" role="dialog" aria-modal="true" aria-label="Take your photo">
@@ -2374,46 +2391,29 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
           )}
 
           <div className="relative z-10 flex h-full w-full flex-col justify-between">
-            {/* Header: Back (to the step the camera was opened from), the store's logo and name, End session. */}
-            <div className="flex shrink-0 items-center justify-between gap-4 bg-gradient-to-b from-black/75 via-black/35 to-transparent p-4 sm:p-6">
-              <BackButton onClick={closeCamera} />
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                {storeLogo
-                  ? <img src={storeLogo} alt="" onError={dropStoreLogo} className="h-11 max-w-[140px] shrink-0 rounded-lg bg-white/95 object-contain p-1.5" />
-                  : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand text-lg font-bold text-white">{clientName.replace(/^The\s+/i, '').charAt(0) || 'T'}</span>}
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white/70">{clientName}</p>
-                  <p className="text-2xl font-bold">{pendingPhoto ? 'Looking good?' : 'Your photo'}</p>
-                </div>
+            {/* Top: only who and where (the store's logo and name, the step). Every action is at the bottom, in reach. */}
+            <div className="flex shrink-0 items-center gap-4 bg-gradient-to-b from-black/75 via-black/35 to-transparent p-6">
+              {storeLogo
+                ? <img src={storeLogo} alt="" onError={dropStoreLogo} className="h-14 max-w-[180px] shrink-0 rounded-xl bg-white/95 object-contain p-2" />
+                : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand text-2xl font-bold text-white">{clientName.replace(/^The\s+/i, '').charAt(0) || 'T'}</span>}
+              <div className="min-w-0">
+                <p className="truncate text-lg font-semibold text-white/75">{clientName}</p>
+                <p className="text-3xl font-bold">{pendingPhoto ? 'Looking good?' : 'Your photo'}</p>
               </div>
-              <EndSessionButton onClick={endSession} />
             </div>
 
             {!pendingPhoto && (
-              <div className="flex min-h-0 flex-1 flex-col justify-between px-4 py-2 sm:px-6">
-                <div className="flex flex-col items-center gap-3">
-                  <p className="pointer-events-none rounded-full bg-ink px-6 py-2 text-center text-lg font-semibold shadow-lg">
-                    Step back · full body in frame
-                  </p>
-
-                  {/* Upload-from-phone QR in its own row below the top guidance banners so controls never overlap */}
-                  {isPersonTarget(cameraTarget) && (
-                    <div className="flex w-full justify-end pt-1">
-                      <div className="w-[200px] sm:w-[220px]">
-                        <PhonePhotoTransfer inline onPhoto={(photo) => receivePhotoForConfirm(cameraTarget, photo)} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
+              <div className="flex min-h-0 flex-1 flex-col items-center px-6 py-2">
+                <p className="pointer-events-none rounded-full bg-ink px-7 py-3 text-center text-2xl font-semibold shadow-lg">
+                  Step back · full body in frame
+                </p>
                 {countdown !== null && (
                   <div className="pointer-events-none flex flex-1 items-center justify-center">
-                    <span className="tabular-nums text-[220px] font-bold leading-none text-white drop-shadow-lg">{countdown}</span>
+                    <span className="tabular-nums text-[240px] font-bold leading-none text-white drop-shadow-lg">{countdown}</span>
                   </div>
                 )}
-
                 {cameraError && (
-                  <div className="mx-auto mt-auto max-w-xl rounded-xl bg-black/85 p-4 text-center text-base text-amber-200">
+                  <div className="mt-auto max-w-xl rounded-2xl bg-black/85 p-5 text-center text-xl text-amber-200">
                     <p>{cameraError}</p>
                     <p className="mt-1 text-white/80">Use the QR code to send a photo from your phone.</p>
                   </div>
@@ -2421,14 +2421,36 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
               </div>
             )}
 
-            {/* In-flow bottom controls row */}
-            <div className="flex shrink-0 flex-col items-center gap-5 bg-gradient-to-t from-black/80 via-black/30 to-transparent pb-8 pt-10 sm:pb-10">
-              {pendingPhoto ? (
+            {/* Bottom: the upload QR (bottom-left), Boys or Girls / the photo confirm, then one row of actions:
+                Back · shutter · End session. */}
+            <div className="flex shrink-0 flex-col gap-5 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-6 pb-8 pt-12">
+              {!pendingPhoto && (isPersonTarget(cameraTarget) || cameraError) && (
+                <div className="flex items-end justify-between gap-4">
+                  {isPersonTarget(cameraTarget) ? (
+                    <div className="w-[260px] shadow-2xl">
+                      <PhonePhotoTransfer inline onPhoto={(photo) => receivePhotoForConfirm(cameraTarget, photo)} />
+                    </div>
+                  ) : <span />}
+                  {cameraError && (
+                    <button type="button" onClick={() => openCameraFor(cameraTarget)} className="tf-btn !min-h-24 border-2 border-white bg-white px-8 text-2xl font-bold text-ink" aria-label="Restart the camera">
+                      <SwitchCamera className="h-8 w-8" /> Try the camera again
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Kids: Boys or Girls before the photo, so the right outfits follow. */}
+              {!pendingPhoto && kidsOnCamera && !kidPick && (
+                <div className="mx-auto w-full max-w-xl">
+                  <KidsSwitch value={kidPick} onChange={chooseKid} disabled={countdown !== null} />
+                </div>
+              )}
+
+              {pendingPhoto && (
                 anyKidsCameraConfirm ? (
-                  // For a child, one full-width single-line parent submit button; Close camera / Back revokes the flow.
-                  <div className="grid w-full max-w-3xl grid-cols-[auto_1fr] gap-4 px-6">
-                    <button type="button" onClick={retryPendingPhoto} className="tf-btn !min-h-20 whitespace-nowrap border-2 border-white bg-white px-8 text-xl font-bold text-ink hover:bg-canvas">
-                      <RefreshCw className="h-6 w-6 shrink-0" /> Retake
+                  <div className="mx-auto grid w-full max-w-3xl grid-cols-[auto_1fr] gap-4">
+                    <button type="button" onClick={retryPendingPhoto} className="tf-btn !min-h-24 whitespace-nowrap border-2 border-white bg-white px-8 text-2xl font-bold text-ink hover:bg-canvas">
+                      <RefreshCw className="h-7 w-7 shrink-0" /> Retake
                     </button>
                     <button
                       type="button"
@@ -2438,58 +2460,41 @@ export default function TryFocusTvExperience({ device = 'tv' }: { device?: 'tv' 
                         if (videoKidsOnCamera) setVideoGuardianConsent(true);
                         confirmPendingPhoto(true);
                       }}
-                      className="tf-btn tf-btn-primary !min-h-20 w-full whitespace-nowrap text-xl font-bold disabled:opacity-50"
+                      className="tf-btn tf-btn-primary !min-h-24 w-full whitespace-nowrap text-2xl font-bold disabled:opacity-50"
                     >
-                      <Check className="h-6 w-6 shrink-0" /> I’m the parent · Use photo
+                      <Check className="h-7 w-7 shrink-0" /> I’m the parent · Use photo
                     </button>
                   </div>
                 ) : (
-                  <div className="w-full max-w-2xl space-y-4 px-6">
-                    <div className="grid grid-cols-2 gap-4">
-                      <button type="button" onClick={retryPendingPhoto} className="tf-btn !min-h-20 w-full whitespace-nowrap border-2 border-white bg-white text-xl font-bold text-ink hover:bg-canvas">
-                        <RefreshCw className="h-6 w-6 shrink-0" /> Retake
-                      </button>
-                      <button type="button" onClick={() => confirmPendingPhoto()} className="tf-btn tf-btn-primary !min-h-20 w-full whitespace-nowrap text-xl font-bold">
-                        <Check className="h-6 w-6 shrink-0" /> Use this photo
-                      </button>
-                    </div>
+                  <div className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-4">
+                    <button type="button" onClick={retryPendingPhoto} className="tf-btn !min-h-24 w-full whitespace-nowrap border-2 border-white bg-white text-2xl font-bold text-ink hover:bg-canvas">
+                      <RefreshCw className="h-7 w-7 shrink-0" /> Retake
+                    </button>
+                    <button type="button" onClick={() => confirmPendingPhoto()} className="tf-btn tf-btn-primary !min-h-24 w-full whitespace-nowrap text-2xl font-bold">
+                      <Check className="h-7 w-7 shrink-0" /> Use this photo
+                    </button>
                   </div>
                 )
-              ) : (
-                <>
-                  {/* Kids: Boys or Girls before the photo, so the right outfits follow; down here, in reach. */}
-                  {kidsOnCamera && !kidPick && (
-                    <div className="w-full max-w-md px-6">
-                      <KidsSwitch value={kidPick} onChange={chooseKid} disabled={countdown !== null} />
-                    </div>
-                  )}
-                  <div className="flex items-center justify-center gap-8">
-                    <button
-                      type="button"
-                      onClick={triggerCountdownCapture}
-                      disabled={countdown !== null || shutterLocked}
-                      className="flex flex-col items-center disabled:opacity-50"
-                      aria-label={`Take the photo in ${PHOTO_TIMER_SECONDS} seconds`}
-                    >
-                      <span className="tv-shutter flex h-[112px] w-[112px] items-center justify-center rounded-full border-4 border-white bg-brand shadow-2xl">
-                        <Camera className="h-12 w-12 text-white" />
-                      </span>
-                      <span className="mt-1.5 text-sm font-semibold text-white drop-shadow">{shutterLocked ? 'Tap Boys or Girls first' : `Take photo · ${PHOTO_TIMER_SECONDS} s`}</span>
-                    </button>
-                    {cameraError && <button
-                      type="button"
-                      onClick={() => openCameraFor(cameraTarget)}
-                      className="flex flex-col items-center"
-                      aria-label="Restart the camera"
-                    >
-                      <span className="tv-round flex h-16 w-16 items-center justify-center rounded-full border-2 border-white bg-white/90 text-ink shadow-lg">
-                        <SwitchCamera className="h-7 w-7" />
-                      </span>
-                      <span className="mt-1.5 text-base font-semibold text-white drop-shadow">Try the camera again</span>
-                    </button>}
-                  </div>
-                </>
               )}
+
+              <div className="flex items-center justify-between gap-4">
+                <BackButton onClick={closeCamera} />
+                {!pendingPhoto ? (
+                  <button
+                    type="button"
+                    onClick={triggerCountdownCapture}
+                    disabled={countdown !== null || shutterLocked}
+                    className="flex flex-col items-center disabled:opacity-50"
+                    aria-label={`Take the photo in ${PHOTO_TIMER_SECONDS} seconds`}
+                  >
+                    <span className="tv-shutter flex h-[140px] w-[140px] items-center justify-center rounded-full border-4 border-white bg-brand shadow-2xl">
+                      <Camera className="h-16 w-16 text-white" />
+                    </span>
+                    <span className="mt-2 text-xl font-semibold text-white drop-shadow">{shutterLocked ? 'Tap Boys or Girls first' : `Take photo · ${PHOTO_TIMER_SECONDS} s`}</span>
+                  </button>
+                ) : <span className="flex-1" />}
+                <EndSessionButton onClick={endSession} />
+              </div>
             </div>
           </div>
         </div>

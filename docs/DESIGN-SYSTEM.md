@@ -137,6 +137,8 @@ phone-sent) photo is confirmed in that same full-screen view — Retry or Use th
 preview page; an adult goes straight on, a child's photo still waits on the guardian-consent tick. The
 customer's photo has an upload QR beside the camera (send a photo from the phone), confirmed the same way;
 the outfit photo is taken with the camera only, no QR and no file upload, since it is a store garment in hand.
+The phone page that the upload QR opens offers two buttons, Camera and Gallery; Gallery asks for photo files in a
+way that opens Android's full chooser (Gallery, Files) rather than the Google Photos-style picker.
 
 Retry is never a button on the page, except Retry beside End session on the TV's AI Video portrait. The result's header has a Help button (`HelpRetry`, Try-On looks,
 AI Video portrait and video). It asks "Do you need to retry this image?" (or portrait, look, video) with
@@ -244,6 +246,14 @@ landscape LED walls and wall-mount TVs (store name, the portrait video in the mi
 - Boys | Girls (`KidsSwitch`) sits on a solid white panel with a dark offset edge, so it stands out over the
   camera.
 - TV touch targets are at least 72 px, titles 44 px, text sized for customers aged 30–50 reading from a metre away.
+  Main TV actions (Back, End session, Generate, Pick a location, Retake / Use this photo, Store collection | My own
+  outfit) are 96 px tall with 22–26 px text; the camera shutter is 140 px.
+- TV actions live at the bottom, in reach on the portrait TV. Once a customer is past Who, a bottom session bar holds
+  Back (left), Store collection | My own outfit (middle, Try-On after the photo) and End session (right); the top
+  shows only the store's logo and name. Bottom bars of a screen (the picks bar, Pick a location) sit just above it.
+  The full-screen camera keeps the store's name and the step at the top; the upload QR ("Send a photo from your
+  phone") sits bottom-left, and one row holds Back · shutter · End session. Result screens keep their own large End
+  session footer instead of the bar.
 - Posters (Settings → Posters, the store's own artwork, portrait 1080 × 1920 best, up to 8) fill the space a
   TV screen's content leaves empty, one at a time, changing every 7 seconds (`PosterFill`); with none, the
   store's logo and line.

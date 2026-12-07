@@ -582,7 +582,9 @@ export function CameraOrUpload({ cameraLabel, uploadLabel, onFile }: { cameraLab
         <Upload className="h-5 w-5" /> {uploadLabel}
       </button>
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = ''; }} />
-      <input ref={uploadRef} type="file" accept="image/*" className="hidden" onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = ''; }} />
+      {/* Wider than photos-only, so Android opens the full chooser (Gallery, Files) instead of the Google Photos-style
+          picker; the file is still opened and checked as a photo before it is used. */}
+      <input ref={uploadRef} type="file" accept="image/*,application/octet-stream" className="hidden" onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = ''; }} />
     </div>
   );
 }

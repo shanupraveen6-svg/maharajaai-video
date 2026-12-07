@@ -149,7 +149,7 @@ html:has(.tv-kiosk), body:has(.tv-kiosk) { overscroll-behavior: none; }
 .tv-generated-looks { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tv-generated-looks button { min-width: 0; }
 .tv-catalogue-shell { grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); align-items: start; }
-.tv-category-sidebar { max-height: calc(100dvh - var(--tv-header-h, 240px) - 245px); overflow-y: auto; }
+.tv-category-sidebar { max-height: calc(100dvh - var(--tv-header-h, 240px) - var(--tv-footer-h, 0px) - 245px); overflow-y: auto; }
 /* A soft shade at the bottom (and top) edge only while there is more to scroll, so hidden categories are noticed. */
 .tv-kiosk .tv-category-sidebar {
   background:
@@ -217,9 +217,9 @@ html:has(.tv-kiosk), body:has(.tv-kiosk) { overscroll-behavior: none; }
 /* Screens with a bottom bar pad themselves (pb-36); the content area itself keeps a small bottom margin. */
 .tv-kiosk .tv-kiosk-content { padding-bottom: 32px; }
 /* A screen that fills the TV below the fixed header (its height is measured into --tv-header-h). */
-.tv-fill-screen { min-height: calc(100dvh - var(--tv-header-h, 240px) - 64px); }
+.tv-fill-screen { min-height: calc(100dvh - var(--tv-header-h, 240px) - var(--tv-footer-h, 0px) - 64px); }
 /* The results screen is exactly that height, so the look, the QR and End session are all in view. */
-.tv-result-screen { height: calc(100dvh - var(--tv-header-h, 240px) - 64px); }
+.tv-result-screen { height: calc(100dvh - var(--tv-header-h, 240px) - var(--tv-footer-h, 0px) - 64px); }
 /* Results: compact circular arrows at the sides of the look and dots at the bottom. */
 .tv-look-arrow { position: absolute; top: 50%; z-index: 20; transform: translateY(-50%); display: flex; height: 64px; width: 64px; align-items: center; justify-content: center; border-radius: 9999px; background: rgb(255 255 255 / .95); color: var(--color-ink); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
 .tv-look-arrow svg { width: 34px; height: 34px; }
@@ -274,9 +274,9 @@ html:has(.tv-kiosk), body:has(.tv-kiosk) { overscroll-behavior: none; }
 
 .tv-kiosk-content { width: min(100%, 1080px); max-width: 1080px; padding: 22px 28px 130px; }
 .tv-kiosk .tv-kiosk-content.is-full-bleed { width: 100%; max-width: none; padding: 0; }
-.tv-kiosk .tv-kiosk-content.is-full-bleed .tv-result-screen { height: calc(100dvh - var(--tv-header-h, 240px)); max-width: none; width: 100%; gap: 0; }
+.tv-kiosk .tv-kiosk-content.is-full-bleed .tv-result-screen { height: calc(100dvh - var(--tv-header-h, 240px) - var(--tv-footer-h, 0px)); max-width: none; width: 100%; gap: 0; }
 /* Live Try-On camera: exactly the height under the header, the camera taking all of it but the outfit row. */
-.tv-live-screen { height: calc(100dvh - var(--tv-header-h, 240px)); }
+.tv-live-screen { height: calc(100dvh - var(--tv-header-h, 240px) - var(--tv-footer-h, 0px)); }
 .tv-main-header { width: 100%; }
 .tv-mode-nav { grid-template-columns: 1.35fr 1fr 1fr; }
 .tv-mode-nav { width: auto; }
@@ -292,24 +292,24 @@ html:has(.tv-kiosk), body:has(.tv-kiosk) { overscroll-behavior: none; }
 /* One level of weight in the session bar: the two source tabs, drawn as a single segmented control.
    Back and End session are quiet text buttons at the sides (no box), so nothing competes with the tabs. */
 .tv-source-tabs { border-radius: 22px; border: 1px solid var(--color-line); background: var(--color-canvas); padding: 5px; }
-.tv-source-tabs .tv-mode-button { min-height: 62px; border: 0; border-radius: 17px; background: transparent; box-shadow: none; color: var(--color-muted); font-weight: 600; }
+.tv-source-tabs .tv-mode-button { min-height: 96px; border: 2px solid var(--color-line-strong); border-radius: 16px; background: #fff; box-shadow: none; color: var(--color-ink); font-size: clamp(18px, 2vw, 24px); font-weight: 700; }
 .tv-source-tabs .tv-mode-button.is-active { background: var(--color-ink); color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / .18); }
 /* Back and End session: solid buttons (no transparent buttons). Back is white with a border; End session is
    white with red text and border, and turns solid red on its first tap ("Tap again to end"). */
-.tv-session-button { display: inline-flex; width: 190px; flex-shrink: 0; min-height: 72px; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; border: 2px solid var(--color-line-strong); background: #fff; padding: 8px 14px; color: var(--color-ink); font-size: clamp(15px, 1.7vw, 20px); font-weight: 700; line-height: 1.15; white-space: nowrap; }
-.tv-session-button svg { width: 24px; height: 24px; flex-shrink: 0; }
+.tv-session-button { display: inline-flex; width: 220px; flex-shrink: 0; min-height: 96px; align-items: center; justify-content: center; gap: 8px; border-radius: 16px; border: 2px solid var(--color-line-strong); background: #fff; padding: 8px 16px; color: var(--color-ink); font-size: clamp(18px, 2vw, 26px); font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.tv-session-button svg { width: 32px; height: 32px; flex-shrink: 0; }
 .tv-session-button.invisible { visibility: hidden; }
 .tv-session-button.is-end { border-color: var(--color-danger); color: var(--color-danger); }
 .tv-session-button.is-end.is-armed { background: var(--color-danger); color: #fff; }
-.tv-kiosk .tv-session-nav .tv-session-button { font-size: 20px; }
+.tv-kiosk .tv-session-footer .tv-session-button { font-size: 26px; }
 .tv-kiosk .tv-kiosk-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .tv-kiosk-filters button { min-width: 0; min-height: 64px; border-radius: 12px; padding: 8px; font-size: clamp(15px, 1.5vw, 18px); line-height: 1.2; }
 .tv-kiosk .tv-category-sidebar .tv-kiosk-filters { display: flex; flex-direction: column; gap: 8px; }
 .tv-kiosk .tv-category-sidebar .tv-kiosk-filters button { width: 100%; min-height: 64px; padding: 10px 14px; text-align: left; font-size: clamp(14px, 1.35vw, 18px); }
 /* The bottom bar is a solid footer across the full width: the list ends above it, nothing shows through. */
-.tv-selection-bar { bottom: 0; width: 100%; border: 0; border-top: 1px solid var(--color-line); border-radius: 0; background: #fff; padding: 14px 28px 18px; box-shadow: var(--shadow-float); }
+.tv-selection-bar { bottom: var(--tv-footer-h, 0px); width: 100%; border: 0; border-top: 1px solid var(--color-line); border-radius: 0; background: #fff; padding: 14px 28px 18px; box-shadow: var(--shadow-float); }
 .tv-selection-bar button.tv-pick-thumb { height: 84px; width: 60px; min-height: 0; padding: 0; }
-.tv-selection-bar button { min-height: 76px; font-size: clamp(17px, 1.8vw, 22px); }
+.tv-selection-bar button { min-height: 96px; font-size: clamp(18px, 2vw, 26px); }
 
 /* One visual priority per step: burgundy is reserved for the action that moves the shopper forward. */
 

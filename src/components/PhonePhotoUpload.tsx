@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, LoaderCircle, RefreshCw, ScanLine, Upload } from 'lucide-react';
+import { AlertCircle, Camera, CheckCircle2, Images, LoaderCircle, ScanLine } from 'lucide-react';
 import PhotoConsentNotice from '@/components/PhotoConsentNotice';
 
 export default function PhonePhotoUpload({ token }: { token: string }) {
@@ -66,7 +66,7 @@ export default function PhonePhotoUpload({ token }: { token: string }) {
       }
     } catch {
       setScanning(false);
-      setMessage('This photo could not be opened. Please choose a JPEG, PNG or WebP photo.');
+      setMessage('This file could not be opened as a photo. Choose a photo from your gallery, or take one with the camera.');
     }
   }
 
@@ -88,7 +88,6 @@ export default function PhonePhotoUpload({ token }: { token: string }) {
   return (
     <main className="min-h-dvh bg-[#F7F4EE] px-5 py-8 text-ink">
       <div className="mx-auto max-w-md space-y-5">
-        <p className="text-sm font-bold tracking-wide text-brand">TRYFOCUS</p>
         <h1 className="text-3xl font-bold leading-tight">{sent ? 'Photo sent to the display' : 'Send your photo to the display'}</h1>
         {sent ? (
           <div className="rounded-2xl border border-line bg-white p-5 shadow-sm">
@@ -101,11 +100,7 @@ export default function PhonePhotoUpload({ token }: { token: string }) {
             <PhotoConsentNotice kind="phone-upload" />
 
             {!preview ? (
-              <label className="flex min-h-16 cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-brand bg-white px-5 font-bold text-brand shadow-sm transition hover:bg-brand-soft/30">
-                <Upload className="h-5 w-5" />
-                <span>Choose a photo</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { void select(event.target.files?.[0]); event.target.value = ''; }} />
-              </label>
+              <PickPhoto onFile={(file) => void select(file)} />
             ) : (
               <div className="space-y-4">
                 <div className="relative overflow-hidden rounded-2xl border border-line bg-ink shadow-md">
@@ -136,22 +131,17 @@ export default function PhonePhotoUpload({ token }: { token: string }) {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-ink bg-white px-4 text-base font-bold text-ink transition hover:bg-canvas">
-                    <RefreshCw className="h-4 w-4" />
-                    <span>Re-upload</span>
-                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { void select(event.target.files?.[0]); event.target.value = ''; }} />
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!photo || busy || scanning || !scanPassed}
-                    onClick={() => void send()}
-                    className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-base font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-40"
-                  >
-                    {(scanning || busy) && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                    <span>{scanning ? 'Scanning…' : busy ? 'Submitting…' : 'Submit'}</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={!photo || busy || scanning || !scanPassed}
+                  onClick={() => void send()}
+                  className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-lg font-bold text-white shadow-sm transition hover:bg-brand-strong disabled:opacity-40"
+                >
+                  {(scanning || busy) && <LoaderCircle className="h-5 w-5 animate-spin" />}
+                  <span>{scanning ? 'Checking the photo…' : busy ? 'Sending…' : 'Send to the display'}</span>
+                </button>
+                <p className="text-center text-sm font-semibold text-muted">Or choose another photo</p>
+                <PickPhoto compact onFile={(file) => void select(file)} />
               </div>
             )}
           </>
@@ -159,5 +149,34 @@ export default function PhonePhotoUpload({ token }: { token: string }) {
         {message && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger">{message}</p>}
       </div>
     </main>
+  );
+}
+
+/**
+ * Two clear ways to add the photo. Camera opens the phone camera straight away. Gallery asks for "photo files"
+ * in a wider way than "photos only": on Android 13+ a photos-only request opens the Google Photos-style picker,
+ * while this one opens the full chooser (Gallery, Files, other apps). Whatever is picked is checked here: only
+ * a file that opens as a photo goes on.
+ */
+function PickPhoto({ onFile, compact = false }: { onFile: (file: File) => void; compact?: boolean }) {
+  const pick = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) onFile(file);
+  };
+  const box = `flex cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-2 font-bold shadow-sm transition ${compact ? 'min-h-14 text-base' : 'min-h-20 flex-col text-lg'}`;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className={`${box} border-ink bg-ink text-white hover:bg-black`}>
+        <Camera className={compact ? 'h-5 w-5' : 'h-7 w-7'} />
+        <span>Camera</span>
+        <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={pick} />
+      </label>
+      <label className={`${box} border-ink bg-white text-ink hover:bg-canvas`}>
+        <Images className={compact ? 'h-5 w-5' : 'h-7 w-7'} />
+        <span>Gallery</span>
+        <input type="file" accept="image/*,application/octet-stream" className="sr-only" onChange={pick} />
+      </label>
+    </div>
   );
 }

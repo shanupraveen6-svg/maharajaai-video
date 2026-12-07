@@ -24,11 +24,13 @@ assert.match(tv, /disabled=\{!ownGarmentPhoto \|\| !ownGarmentType \|\| consentM
 assert.match(master, /if \(service === 'try-on' && genlookGarment && !ownOutfitTryOn\)/, 'Own-outfit try-on skips prepareGenlookPieces and ONE_GARMENT rejection');
 assert.doesNotMatch(master, /code: 'ONE_GARMENT'/, 'Own-outfit try-on never blocks held garments as ONE_GARMENT');
 
-// Phone QR upload: Gemini Scanner 0 posture check runs on phone upload with Re-upload + primary Submit actions.
+// Phone QR upload: posture check on the phone photo, Camera / Gallery, and one primary send action.
 assert.match(photoTransfer, /async function analyzeCustomerPosture/, 'Phone QR upload runs Gemini posture analysis');
 assert.match(photoTransfer, /posture.*standing.*sitting/, 'Phone QR posture check validates standing vs sitting posture');
-assert.match(phoneUpload, /<span>Re-upload<\/span>/, 'Phone QR upload shows Re-upload button');
-assert.match(phoneUpload, /<span>\{scanning \? 'Scanning…' : busy \? 'Submitting…' : 'Submit'\}<\/span>/, 'Phone QR upload shows primary Submit button');
+// Camera and Gallery (the wider Gallery request opens Android's full chooser, not the Google Photos picker).
+assert.match(phoneUpload, /<span>Camera<\/span>[\s\S]*capture="environment"/, 'Phone QR upload offers the camera');
+assert.match(phoneUpload, /<span>Gallery<\/span>[\s\S]*accept="image\/\*,application\/octet-stream"/, 'Phone QR upload offers the gallery');
+assert.match(phoneUpload, /'Send to the display'/, 'Phone QR upload has one primary send button');
 
 // Live Try-On reports its step and Back to the TV header instead of its own Back button.
 const live = fs.readFileSync(new URL('../src/components/LucyLiveMirror.tsx', import.meta.url), 'utf8');
@@ -40,8 +42,10 @@ console.log('✓ TV header in a session, own try-on without AI garment check, ph
 // the look, QR and End session in one view; the TV type scale has no text under 16 px.
 {
   const css = fs.readFileSync(new URL('../src/app/globals.css', import.meta.url), 'utf8');
-  assert.match(css, /\.tv-fill-screen \{ min-height: calc\(100dvh - var\(--tv-header-h, 240px\) - 64px\); \}/);
-  assert.match(css, /\.tv-result-screen \{ height: calc\(100dvh - var\(--tv-header-h, 240px\) - 64px\); \}/);
+  // Screens fill the TV between the header and the bottom session bar (both measured).
+  assert.match(css, /\.tv-fill-screen \{ min-height: calc\(100dvh - var\(--tv-header-h, 240px\) - var\(--tv-footer-h, 0px\) - 64px\); \}/);
+  assert.match(css, /\.tv-result-screen \{ height: calc\(100dvh - var\(--tv-header-h, 240px\) - var\(--tv-footer-h, 0px\) - 64px\); \}/);
+  assert.match(tv, /setProperty\('--tv-footer-h'/, 'The session bar height is measured');
   assert.match(css, /\.tv-kiosk \.text-sm \{ font-size: 18px;/);
   assert.match(css, /\.tv-kiosk nav button, \.tv-kiosk nav a \{ font-size: 22px; min-height: 72px; \}/);
   assert.match(tv, /setProperty\('--tv-header-h'/, 'The header height is measured');
